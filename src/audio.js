@@ -32,19 +32,19 @@ export class Sound {
     }));
   }
 
-  play(name, vol = 1) {
+  play(name, vol = 1, delay = 0) {
     const buf = this.samples && this.samples[name];
     if (!buf || !this.ctx) return false;
     const src = this.ctx.createBufferSource(); src.buffer = buf;
     const g = this.ctx.createGain(); g.gain.value = vol;
-    src.connect(g); g.connect(this.master); src.start();
+    src.connect(g); g.connect(this.master); src.start(this.ctx.currentTime + delay);
     return true;
   }
 
   startCrowdLoop() {
     if (this.crowdLoop) return;
     const src = this.ctx.createBufferSource(); src.buffer = this.samples['crowd-loop']; src.loop = true;
-    const g = this.ctx.createGain(); g.gain.value = 0.55;
+    const g = this.ctx.createGain(); g.gain.value = 0.9;
     src.connect(g); g.connect(this.master); src.start();
     this.crowdLoop = src;
     if (this.crowdGain) this.crowdGain.gain.value = 0; // retire the synthesized murmur
@@ -83,9 +83,10 @@ export class Sound {
     this.crowdGain = g;
   }
 
-  swell(amount = 0.25, dur = 1.6) {
+  // delay lets the umpire's call land before the crowd reacts
+  swell(amount = 0.25, dur = 1.6, delay = 0) {
     if (!this.ctx) return;
-    if (this.play('crowd-cheer', Math.min(1, amount * 2.6))) return;
+    if (this.play('crowd-cheer', Math.min(0.6, amount * 1.4), delay)) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource(); src.buffer = this.noise;
     const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.5;
