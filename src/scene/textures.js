@@ -252,7 +252,7 @@ export class ScoreboardTexture {
     g.fillStyle = '#ff6a1f'; g.fillRect(14, 14, W - 28, 96);
     g.fillStyle = '#10181c';
     g.font = '900 70px "Bungee", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('RING HIM UP', W / 2, 64);
+    g.fillText('CAUGHT LOOKING', W / 2, 64);
     g.textAlign = 'left';
     g.font = '700 44px "Inter", Arial, sans-serif';
     g.fillStyle = '#e9e4d6';

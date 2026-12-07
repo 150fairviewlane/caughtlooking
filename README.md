@@ -1,4 +1,6 @@
-# Ring Him Up
+# Caught Looking
+
+https://caughtlookinggame.com
 
 A daily umpire game: call balls and strikes on today's half-inning. No swings — every pitch is taken. Three strikeouts end the inning. Same pitches for everyone each day (Eastern time).
 

@@ -9,7 +9,7 @@ const store = {
 };
 
 const sound = new Sound();
-sound.setMuted(!!store.get('rhu:muted'));
+sound.setMuted(!!store.get('cl:muted'));
 let stage = null;
 
 const today = etDateKey();
@@ -28,7 +28,7 @@ async function boot() {
   syncSoundBtn();
   syncGuide();
 
-  const done = store.get('rhu:day:' + today);
+  const done = store.get('cl:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
 
   try {
@@ -51,7 +51,7 @@ async function boot() {
   }
 }
 
-let guideOn = !!store.get('rhu:guide');
+let guideOn = !!store.get('cl:guide');
 function syncGuide() {
   for (const id of ['btn-guide', 'btn-guide2']) {
     $(id).setAttribute('aria-pressed', guideOn);
@@ -59,7 +59,7 @@ function syncGuide() {
   }
   if (stage) stage.setGuide(guideOn);
 }
-function toggleGuide() { guideOn = !guideOn; store.set('rhu:guide', guideOn); syncGuide(); }
+function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syncGuide(); }
 
 function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); }
 
@@ -71,7 +71,7 @@ function startGame(mode) {
   S.inning = generateInning(key);
   S.idx = 0; S.results = []; S.lastBatter = -1;
   if (mode === 'daily') {
-    const saved = store.get('rhu:day:' + today);
+    const saved = store.get('cl:day:' + today);
     if (saved && saved.finished) { showResults(saved.results); return; }
     if (saved && saved.results) { S.results = saved.results; S.idx = saved.results.length; }
   }
@@ -118,7 +118,7 @@ function makeCall(call) {
   const r = scorePitch(p, call, rt);
   S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn });
   for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
-  if (S.mode === 'daily') store.set('rhu:day:' + today, { results: S.results, finished: false });
+  if (S.mode === 'daily') store.set('cl:day:' + today, { results: S.results, finished: false });
   r.correct ? sound.good() : sound.bad();
   stage.showReplay(p, call ? r.correct : null);
   showFeedback(p, call, rt, r);
@@ -136,13 +136,13 @@ function finish() {
   S.phase = 'done';
   hide('controls'); hide('hud'); hide('btn-next');
   if (S.mode === 'daily') {
-    store.set('rhu:day:' + today, { results: S.results, finished: true });
-    const st = store.get('rhu:streak') || { last: null, count: 0 };
+    store.set('cl:day:' + today, { results: S.results, finished: true });
+    const st = store.get('cl:streak') || { last: null, count: 0 };
     if (st.last !== today) {
       const y = etDateKey(new Date(Date.now() - 86400000));
       st.count = st.last === y ? st.count + 1 : 1;
       st.last = today;
-      store.set('rhu:streak', st);
+      store.set('cl:streak', st);
     }
   }
   showResults(S.results);
@@ -216,7 +216,7 @@ function showResults(results) {
   }).join('');
   $('res-correct').textContent = `${sum.correct}/${sum.n}`;
   $('res-time').textContent = sum.avgRt ? sum.avgRt.toFixed(2) + 's' : '—';
-  const streak = store.get('rhu:streak');
+  const streak = store.get('cl:streak');
   $('res-streak').textContent = S.mode === 'daily' && streak ? `${streak.count}🔥` : '—';
   $('res-best').innerHTML = sum.best
     ? `Best call: pitch ${sum.best.i + 1}, a ${inn.pitches[sum.best.i].mph} mph ${inn.pitches[sum.best.i].typeName.toLowerCase()} only <b>${sum.best.edge.toFixed(1)} in</b> from the edge.`
@@ -250,9 +250,9 @@ function tickCountdown() {
 }
 
 async function share(sum, results) {
-  const head = S.mode === 'daily' ? `Ring Him Up #${inningNumber(today)}` : 'Ring Him Up (practice)';
+  const head = S.mode === 'daily' ? `Caught Looking #${inningNumber(today)}` : 'Caught Looking (practice)';
   const helped = results.some((r) => r.guide) ? ' (zone guide on)' : '';
-  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nringhimup.com`;
+  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nCaughtLookingGame.com`;
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -275,7 +275,7 @@ $('btn-help').addEventListener('click', () => show('help'));
 $('btn-guide').addEventListener('click', toggleGuide);
 $('btn-guide2').addEventListener('click', toggleGuide);
 $('btn-help-close').addEventListener('click', () => hide('help'));
-$('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('rhu:muted', sound.muted); syncSoundBtn(); });
+$('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn(); });
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
   const k = e.key.toLowerCase();

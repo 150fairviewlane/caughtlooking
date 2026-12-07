@@ -30,7 +30,7 @@ function seedFrom(str) {
 }
 
 export function makeRng(key) {
-  let a = seedFrom('ringhimup:' + key);
+  let a = seedFrom('caughtlooking:' + key);
   return function () {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
