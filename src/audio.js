@@ -12,6 +12,8 @@ export class Sound {
     this.master.connect(this.ctx.destination);
     this.noise = this.makeNoise();
     this.crowd();
+    // warm up the speech voices list (some browsers load it lazily)
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } catch { /* ignore */ } }
   }
 
   setMuted(m) {
@@ -72,6 +74,23 @@ export class Sound {
       o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
       t += dur * 0.7;
     }
+  }
+
+  // Umpire's voice using the device's built-in speech. Quietly does nothing if speech isn't available.
+  ump(text, { rate = 0.95, pitch = 0.7 } = {}) {
+    if (this.muted || !('speechSynthesis' in window)) return false;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voices = synth.getVoices();
+      const pick = voices.find((v) => /en[-_]US/i.test(v.lang) && /(male|daniel|fred|alex|aaron|arthur|gordon|tom|reed|rocko)/i.test(v.name))
+        || voices.find((v) => /en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
+      if (pick) u.voice = pick;
+      u.rate = rate; u.pitch = pitch; u.volume = 1;
+      synth.speak(u);
+      return true;
+    } catch { return false; }
   }
 
   good() { this.tone([660, 990], 'triangle', 0.12, 0.16); }

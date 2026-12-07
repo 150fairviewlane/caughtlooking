@@ -121,7 +121,16 @@ function makeCall(call) {
   S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn });
   for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
   if (S.mode === 'daily') store.set('cl:day:' + today, { results: S.results, finished: false });
-  r.correct ? sound.good() : sound.bad();
+  // a correct strike-three call gets the umpire's voice instead of the chime (a different call for each out)
+  const before = replayState(S.inning, S.idx), after = replayState(S.inning, S.idx + 1);
+  const strikeThree = after.outs > before.outs;
+  const UMP_CALLS = [['Steeeee-rike!', { rate: 0.8, pitch: 0.65 }], ['Strike three!', { rate: 0.95, pitch: 0.7 }], ['Rye!!', { rate: 0.85, pitch: 0.6 }]];
+  if (strikeThree && call === 'S') {
+    const [line, opts] = UMP_CALLS[Math.min(before.outs, 2)];
+    if (!sound.ump(line, opts)) sound.good();
+  } else {
+    r.correct ? sound.good() : sound.bad();
+  }
   stage.showReplay(p, call ? r.correct : null);
   showFeedback(p, call, rt, r);
   S.idx++;
