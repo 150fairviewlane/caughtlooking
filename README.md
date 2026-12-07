@@ -15,3 +15,7 @@ It's a static site (no build step). Serve the folder, e.g. `npx serve .` or `pyt
 - `src/scene/park.js` – Atlanta-style ballpark (dimensions, brick, canopy, crowd, skyline)
 - `src/scene/players.js` – stylized pitcher, batter, catcher, fielders
 - `src/scene/stage.js` – renderer, sky/lighting, camera (ump POV), pitch flight, zone replay
+
+## Releasing updates
+Browsers cache the game's files. When you ship changes, bump the `?v=` version string
+everywhere it appears (index.html and the `import` lines in `src/`) so players get the new files.

@@ -1,7 +1,7 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js';
-import { Sound } from './audio.js';
-import { drawShareCard } from './sharecard.js';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207a';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207a';
+import { Sound } from './audio.js?v=20261207a';
+import { drawShareCard } from './sharecard.js?v=20261207a';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -33,7 +33,7 @@ async function boot() {
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
 
   try {
-    const { Stage } = await import('./scene/stage.js');
+    const { Stage } = await import('./scene/stage.js?v=20261207a');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -121,16 +121,6 @@ function makeCall(call) {
   S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn });
   for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
   if (S.mode === 'daily') store.set('cl:day:' + today, { results: S.results, finished: false });
-  // a correct strike-three call gets the umpire's voice instead of the chime (a different call for each out)
-  const before = replayState(S.inning, S.idx), after = replayState(S.inning, S.idx + 1);
-  const strikeThree = after.outs > before.outs;
-  const UMP_CALLS = [['Steeeee-rike!', { rate: 0.8, pitch: 0.65 }], ['Strike three!', { rate: 0.95, pitch: 0.7 }], ['Rye!!', { rate: 0.85, pitch: 0.6 }]];
-  if (strikeThree && call === 'S') {
-    const [line, opts] = UMP_CALLS[Math.min(before.outs, 2)];
-    if (!sound.ump(line, opts)) sound.good();
-  } else {
-    r.correct ? sound.good() : sound.bad();
-  }
   stage.showReplay(p, call ? r.correct : null);
   showFeedback(p, call, rt, r);
   S.idx++;
@@ -145,6 +135,22 @@ function makeCall(call) {
   hide('controls');
   show('btn-next');
   show('btn-replay');
+  playCallSound(p, call, r, prev);
+}
+
+// A correct strike-three call gets the umpire's voice instead of the chime (a different call for each out).
+// Audio is a bonus: any failure here is caught so the game can never freeze on it.
+const UMP_CALLS = [['Steeeee-rike!', { rate: 0.8, pitch: 0.65 }], ['Strike three!', { rate: 0.95, pitch: 0.7 }], ['Rye!!', { rate: 0.85, pitch: 0.6 }]];
+function playCallSound(p, call, r, prev) {
+  try {
+    const after = replayState(S.inning, S.idx);
+    const strikeThree = after.outs > prev.outs;
+    if (strikeThree && call === 'S' && typeof sound.ump === 'function') {
+      const [line, opts] = UMP_CALLS[Math.min(prev.outs, 2)];
+      if (sound.ump(line, opts)) return;
+    }
+    if (r.correct) sound.good(); else sound.bad();
+  } catch (e) { console.warn('sound skipped', e); }
 }
 
 function finish() {
