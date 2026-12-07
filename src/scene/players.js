@@ -11,8 +11,156 @@ function mat(color, rough = 0.75, extra = {}) {
   return matCache.get(key);
 }
 
+// Subtle woven-fabric bumps so uniforms don't look like plastic
+let _fabric = null;
+function fabricNormal() {
+  if (_fabric) return _fabric;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'); const img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = (y * S + x) * 4;
+    const n = Math.sin(x * 0.9) * 0.5 + Math.sin(y * 1.1) * 0.5 + (Math.random() - 0.5) * 0.6;
+    img.data[i] = 128 + n * 10; img.data[i + 1] = 128 + Math.cos(x * 0.7 + y * 0.3) * 8; img.data[i + 2] = 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  _fabric = new THREE.CanvasTexture(c); _fabric.wrapS = _fabric.wrapT = THREE.RepeatWrapping; _fabric.repeat.set(6, 6);
+  return _fabric;
+}
+const clothCache = new Map();
+function cloth(color, rough = 0.85) {
+  const k = color + rough;
+  if (!clothCache.has(k)) clothCache.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, normalMap: fabricNormal(), normalScale: new THREE.Vector2(0.35, 0.35) }));
+  return clothCache.get(k);
+}
+function gloss(color) {
+  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.12 });
+}
+
+// Batting helmet: glossy shell with a back lip, a molded ear flap on the side facing the pitcher, and a short brim.
+function battingHelmet(m) {
+  const g = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.124, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), m);
+  shell.scale.set(0.96, 0.98, 1.1); shell.position.y = 0.112; shell.castShadow = true; g.add(shell);
+  // flared rim around the back and sides
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.012, 10, 48, Math.PI * 1.3), m);
+  rim.rotation.set(Math.PI / 2, 0, Math.PI * 0.85); rim.scale.set(0.98, 1.12, 1); rim.position.y = 0.088; g.add(rim);
+  // ear flap (pitcher side = figure's left, +x): rounded slab hugging the jaw
+  const fs = new THREE.Shape(); fs.moveTo(0.05, 0.05); fs.quadraticCurveTo(0.075, -0.01, 0.045, -0.07); fs.quadraticCurveTo(0.0, -0.1, -0.045, -0.06); fs.quadraticCurveTo(-0.065, 0.0, -0.05, 0.05); fs.closePath();
+  const flap = new THREE.Mesh(new THREE.ExtrudeGeometry(fs, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 4, curveSegments: 24 }), m);
+  flap.rotation.y = Math.PI / 2; flap.position.set(0.105, 0.075, 0.0); flap.castShadow = true; g.add(flap);
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.012, 16), new THREE.MeshStandardMaterial({ color: '#0b0d10' })); hole.rotation.y = Math.PI / 2; hole.position.set(0.127, 0.085, -0.005); g.add(hole);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.112, 0.012, 32, 1, false, -Math.PI * 0.32, Math.PI * 0.64), m);
+  brim.scale.set(0.95, 1, 1.35); brim.position.set(0, 0.112, 0.03); brim.rotation.x = 0.1; g.add(brim);
+  return g;
+}
+
+// Catcher's helmet seen from behind: an egg-shaped goalie-style shell, open at the jaw, with the mask frame at the front.
+function catchersHelmet() {
+  const g = new THREE.Group();
+  const shellMat = gloss('#1d2a33');
+  const prof = [[0.0, 0.245], [0.05, 0.24], [0.095, 0.215], [0.125, 0.17], [0.138, 0.11], [0.136, 0.05], [0.126, 0.0], [0.112, -0.03], [0.108, -0.035]];
+  const shell = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 48), shellMat);
+  shell.geometry.computeVertexNormals();
+  shell.scale.set(1.06, 1.02, 1.18); shell.castShadow = true; shell.material.side = THREE.DoubleSide; g.add(shell);
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 10), shellMat); top.position.y = 0.225; top.scale.set(1.4, 0.4, 1.6); g.add(top);
+  // painted stripe and vents give the shell some shape from behind
+  const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.006, 6, 48, Math.PI), new THREE.MeshStandardMaterial({ color: '#1d6f72', roughness: 0.4 }));
+  stripe.rotation.set(0, Math.PI / 2, 0); stripe.scale.set(1.0, 1.0, 1.2); stripe.position.y = 0.06; g.add(stripe);
+  const vent = new THREE.MeshStandardMaterial({ color: '#06080a', roughness: 0.8 });
+  for (const [x, y, z] of [[-0.05, 0.2, -0.07], [0.05, 0.2, -0.07], [-0.09, 0.15, -0.1], [0.09, 0.15, -0.1]]) {
+    const v = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.02, 4, 8), vent); v.position.set(x, y, z); v.lookAt(0, 0.05, 0); v.rotateX(Math.PI / 2); g.add(v);
+  }
+  // mask frame: side bars and chin bar visible beyond the shell
+  const cage = new THREE.MeshStandardMaterial({ color: '#3a4046', metalness: 0.75, roughness: 0.35 });
+  for (const sx of [-1, 1]) {
+    const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.12, 4, 8), cage);
+    bar.position.set(sx * 0.118, 0.045, 0.13); bar.rotation.x = 0.25; g.add(bar);
+  }
+  const chin = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.01, 8, 24, Math.PI), cage); chin.rotation.set(Math.PI / 2, 0, 0); chin.position.set(0, -0.04, 0.11); g.add(chin);
+  // throat guard strap behind the neck
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.008, 6, 32, Math.PI), new THREE.MeshStandardMaterial({ color: '#121417', roughness: 0.7 }));
+  strap.rotation.set(Math.PI / 2, 0, Math.PI); strap.position.y = -0.03; g.add(strap);
+  return g;
+}
+
+// A real-looking maple bat: knob, thin handle, long taper, cupped end, grip tape and wood grain.
+function makeBat() {
+  const g = new THREE.Group();
+  const c = document.createElement('canvas'); c.width = 64; c.height = 512;
+  const x = c.getContext('2d'); x.fillStyle = '#d8ae78'; x.fillRect(0, 0, 64, 512);
+  for (let i = 0; i < 60; i++) { x.strokeStyle = `rgba(${120 + Math.random() * 40},${70 + Math.random() * 30},30,${0.1 + Math.random() * 0.18})`; x.lineWidth = 1 + Math.random() * 2; const px = Math.random() * 64; x.beginPath(); x.moveTo(px, 0); x.bezierCurveTo(px + 6, 170, px - 6, 340, px + 3, 512); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const wood = new THREE.MeshPhysicalMaterial({ map: t, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+  const prof = [[0, -0.115], [0.02, -0.112], [0.024, -0.1], [0.016, -0.092], [0.0125, -0.08], [0.0125, 0.2], [0.014, 0.28], [0.02, 0.38], [0.027, 0.48], [0.032, 0.58], [0.0335, 0.7], [0.0335, 0.745], [0.03, 0.752], [0.022, 0.75], [0.0, 0.742]];
+  const barrel = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 32), wood);
+  barrel.castShadow = true; g.add(barrel);
+  const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.0138, 0.0138, 0.17, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#16181b', roughness: 0.85 }));
+  tape.position.y = -0.0; g.add(tape);
+  return g;
+}
+
+// A smooth tube swept along a curve through the joints, rebuilt as the pose changes.
+// One continuous mesh per limb means no visible seams or ball-shaped joints.
+class Sweep {
+  constructor(mat, radius, t0 = 0, t1 = 1, segs = 28, radial = 18) {
+    this.radius = radius; this.t0 = t0; this.t1 = t1; this.segs = segs; this.radial = radial;
+    const n = (segs + 1) * (radial + 1);
+    const g = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    this.nrm = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+    g.setAttribute('position', this.pos); g.setAttribute('normal', this.nrm);
+    const uv = new Float32Array(n * 2), idx = [];
+    for (let i = 0; i <= segs; i++) for (let j = 0; j <= radial; j++) { const k = i * (radial + 1) + j; uv[k * 2] = j / radial * 2; uv[k * 2 + 1] = i / segs * 3; }
+    for (let i = 0; i < segs; i++) for (let j = 0; j < radial; j++) {
+      const a = i * (radial + 1) + j, b = a + radial + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    this.geo = g;
+    this.mesh = new THREE.Mesh(g, mat);
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+  }
+  update(curve, up) {
+    const { segs, radial } = this;
+    const p = new THREE.Vector3(), tan = new THREE.Vector3(), nA = new THREE.Vector3(), bA = new THREE.Vector3(), d = new THREE.Vector3();
+    let prevN = null;
+    for (let i = 0; i <= segs; i++) {
+      const t = this.t0 + (this.t1 - this.t0) * (i / segs);
+      curve.getPointAt(t, p); curve.getTangentAt(t, tan);
+      // parallel-transport style frame seeded from the limb's "up" (keeps the tube from twisting)
+      if (!prevN) nA.copy(up).sub(d.copy(tan).multiplyScalar(up.dot(tan))).normalize();
+      else nA.copy(prevN).sub(d.copy(tan).multiplyScalar(prevN.dot(tan))).normalize();
+      prevN = nA.clone();
+      bA.crossVectors(tan, nA).normalize();
+      const r = this.radius(t);
+      for (let j = 0; j <= radial; j++) {
+        const a = (j / radial) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        d.set(nA.x * ca + bA.x * sa, nA.y * ca + bA.y * sa, nA.z * ca + bA.z * sa);
+        const k = i * (radial + 1) + j;
+        this.pos.setXYZ(k, p.x + d.x * r, p.y + d.y * r, p.z + d.z * r);
+        this.nrm.setXYZ(k, d.x, d.y, d.z);
+      }
+    }
+    this.pos.needsUpdate = true; this.nrm.needsUpdate = true;
+    this.geo.computeBoundingSphere();
+  }
+}
+const smooth = (a, b, t) => { const u = Math.min(1, Math.max(0, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+const legR = (t) => {
+  if (t < 0.5) { const u = t / 0.5; return lerp(0.09, 0.06, u) + 0.009 * Math.sin(Math.PI * Math.min(1, u * 1.2)); }
+  const u = (t - 0.5) / 0.5;
+  return lerp(0.06, 0.038, smooth(0.15, 1, u)) + 0.006 * Math.exp(-((u - 0.28) ** 2) / 0.02);
+};
+const armR = (t) => {
+  if (t < 0.52) { const u = t / 0.52; return lerp(0.06, 0.043, u) + 0.006 * Math.exp(-((u - 0.45) ** 2) / 0.05); }
+  const u = (t - 0.52) / 0.48;
+  return lerp(0.043, 0.03, smooth(0.25, 1, u)) + 0.005 * Math.exp(-((u - 0.2) ** 2) / 0.02);
+};
+
 // Smooth tapered limb segment hanging down (-y) from its joint. profile: [[radius, y], ...] with y <= 0
-function lathe(profile, m, { sx = 1, sz = 1, seg = 16 } = {}) {
+function lathe(profile, m, { sx = 1, sz = 1, seg = 28 } = {}) {
   const pts = profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 0.0001), y));
   const g = new THREE.LatheGeometry(pts, seg);
   g.scale(sx, 1, sz);
@@ -25,7 +173,7 @@ function lathe(profile, m, { sx = 1, sz = 1, seg = 16 } = {}) {
 // profile helper: smooth tube from r0 at y=0 to r1 at y=-len with rounded caps
 function limb(r0, r1, len, bulge = 0, bulgeAt = 0.35) {
   const p = [[0, 0.02 + r0 * 0.4], [r0 * 0.7, r0 * 0.25], [r0, 0]];
-  const n = 6;
+  const n = 10;
   for (let i = 1; i < n; i++) {
     const t = i / n;
     const b = bulge * Math.exp(-((t - bulgeAt) ** 2) / 0.03);
@@ -45,18 +193,21 @@ export class Figure {
     this.root.add(this.body);
     this.body.scale.setScalar(scale);
     const J = (this.j = {});
-    const mJ = mat(jersey, 0.82), mP = mat(pants, 0.85), mT = mat(trim, 0.6), mS = mat(skin, 0.55);
-    const mSl = mat(sleeve || trim, 0.7), mSock = mat(sock || trim, 0.75), mC = mat(cap, helmet ? 0.28 : 0.7, helmet ? { metalness: 0.15 } : {});
+    this.sweeps = [];
+    const mJ = cloth(jersey, 0.84), mP = cloth(pants, 0.86), mT = mat(trim, 0.6), mS = mat(skin, 0.5);
+    const mSl = cloth(sleeve || trim, 0.7), mSock = cloth(sock || trim, 0.78), mC = helmet ? gloss(cap) : cloth(cap, 0.75);
     const mShoe = mat(shoe, 0.45), mHair = mat('#1e1812', 0.9);
     const mHand = gloves ? mat(gloves, 0.6) : mS;
 
     J.hips = new THREE.Group(); J.hips.position.y = 0.97; this.body.add(J.hips);
     // pelvis / seat of the pants
-    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 14), mP); pelvis.scale.set(1.05, 0.72, 0.82); pelvis.position.y = -0.02; pelvis.castShadow = true; J.hips.add(pelvis);
+    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 20), mP); pelvis.scale.set(1.04, 0.74, 0.8); pelvis.position.y = -0.02; pelvis.castShadow = true; J.hips.add(pelvis);
+    for (const gx of [-1, 1]) { const glute = new THREE.Mesh(new THREE.SphereGeometry(0.088, 24, 16), mP); glute.position.set(gx * 0.068, -0.07, -0.045); glute.scale.set(1, 1.05, 0.95); glute.castShadow = true; J.hips.add(glute); }
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.158, 0.045, 24), mat('#1b1b1d', 0.5)); belt.scale.z = 0.8; belt.position.y = 0.07; J.hips.add(belt);
 
     J.torso = new THREE.Group(); J.torso.position.y = 0.06; J.hips.add(J.torso);
-    const chest = lathe([[0, -0.02], [0.135, 0], [0.142, 0.08], [0.158, 0.2], [0.178, 0.33], [0.185, 0.42], [0.165, 0.49], [0.11, 0.535], [0.06, 0.55], [0, 0.56]].map(([r, y]) => [r, y]), mJ, { sx: 1.15, sz: 0.74, seg: 24 });
+    const chest = lathe([[0, -0.02], [0.13, 0], [0.132, 0.07], [0.145, 0.17], [0.168, 0.28], [0.182, 0.37], [0.184, 0.43], [0.165, 0.49], [0.115, 0.53], [0.06, 0.55], [0, 0.555]], mJ, { sx: 1.17, sz: 0.72, seg: 32 });
+    const yoke = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 16), mJ); yoke.scale.set(2.45, 0.62, 1.12); yoke.position.y = 0.455; yoke.castShadow = true; J.torso.add(yoke);
     J.torso.add(chest);
     // button placket + collar trim (front)
     const placket = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.42, 0.006), mT); placket.position.set(0, 0.25, 0.128); placket.rotation.x = -0.05; J.torso.add(placket);
@@ -75,7 +226,7 @@ export class Figure {
     J.neck = new THREE.Group(); J.neck.position.y = 0.53; J.torso.add(J.neck);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.1, 14), mS); neck.position.y = 0.04; J.neck.add(neck);
     J.headG = new THREE.Group(); J.headG.position.y = 0.09; J.neck.add(J.headG);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 18), mS); head.scale.set(0.9, 1.12, 1.0); head.position.y = 0.09; head.castShadow = true; J.headG.add(head);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 24), mS); head.scale.set(0.9, 1.12, 1.0); head.position.y = 0.09; head.castShadow = true; J.headG.add(head);
     const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 12), mS); jaw.scale.set(0.95, 0.75, 1.0); jaw.position.set(0, 0.025, 0.022); J.headG.add(jaw);
     const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.04, 8), mS); nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.085, 0.1); J.headG.add(nose);
     for (const sx of [-1, 1]) {
@@ -83,10 +234,10 @@ export class Figure {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), mat('#1a1410', 0.3)); eye.position.set(sx * 0.033, 0.105, 0.088); J.headG.add(eye);
     }
     const hair = new THREE.Mesh(new THREE.SphereGeometry(0.103, 20, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4), mHair); hair.scale.set(0.92, 1.1, 1.02); hair.position.set(0, 0.095, -0.006); J.headG.add(hair);
-    if (helmet) {
-      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.122, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.6), mC); shell.scale.set(0.95, 1.0, 1.08); shell.position.y = 0.115; shell.castShadow = true; J.headG.add(shell);
-      const flap = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 10, 0, Math.PI, 0, Math.PI), mC); flap.scale.set(0.45, 1.0, 1.0); flap.rotation.y = -Math.PI / 2; flap.position.set(0.098, 0.07, -0.005); J.headG.add(flap);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.115, 0.01, 24, 1, false, -Math.PI * 0.42, Math.PI * 0.84), mC); brim.position.set(0, 0.125, 0.02); brim.rotation.x = 0.08; J.headG.add(brim);
+    if (helmet === 'none') {
+      // headgear added by the owner (catcher)
+    } else if (helmet) {
+      J.headG.add(battingHelmet(mC));
     } else {
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mC); crown.scale.set(0.95, 0.95, 1.05); crown.position.y = 0.12; J.headG.add(crown);
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.03, 24, 1, true), mC); band.scale.z = 1.05; band.position.y = 0.11; J.headG.add(band);
@@ -96,21 +247,24 @@ export class Figure {
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1; // figure's left is +x
       const sh = (J['sh' + side] = new THREE.Group()); sh.position.set(sx * 0.2, 0.46, -0.005); J.torso.add(sh);
-      const delt = new THREE.Mesh(new THREE.SphereGeometry(0.07, 16, 12), mJ); delt.scale.set(1, 0.95, 0.95); delt.position.y = -0.015; sh.add(delt);
-      const sleeveTop = lathe(limb(0.066, 0.058, 0.13), mJ); sh.add(sleeveTop);
-      sh.add(lathe(limb(0.054, 0.045, 0.29, 0.007, 0.4), mSl));
+      const delt = new THREE.Mesh(new THREE.SphereGeometry(0.066, 24, 16), mJ); delt.scale.set(1, 1, 0.95); delt.position.y = -0.02; sh.add(delt);
       const el = (J['el' + side] = new THREE.Group()); el.position.y = -0.3; sh.add(el);
-      el.add(lathe(limb(0.046, 0.034, 0.25, 0.006, 0.25), mSl));
+      // sleeve over undershirt, as one smooth swept arm
+      const under = new Sweep(mSl, armR), sleeveTube = new Sweep(mJ, (t) => armR(t) + 0.008, 0, 0.27, 10);
+      J.torso.add(under.mesh, sleeveTube.mesh);
+      this.sweeps.push({ kind: 'arm', side, parts: [under, sleeveTube] });
       const hand = new THREE.Group(); hand.position.y = -0.27; el.add(hand);
-      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), mHand); palm.scale.set(0.85, 1.2, 0.55); palm.position.y = -0.03; palm.castShadow = true; hand.add(palm);
-      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.035, 4, 8), mHand); thumb.position.set(sx * 0.035, -0.02, 0.018); thumb.rotation.z = sx * 0.6; hand.add(thumb);
+      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.048, 24, 16), mHand); palm.scale.set(0.82, 1.1, 0.55); palm.position.y = -0.03; palm.castShadow = true; hand.add(palm);
+      const fingers = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.03, 6, 12), mHand); fingers.scale.set(1.25, 1, 0.75); fingers.position.set(0, -0.075, 0.012); fingers.rotation.x = 0.5; hand.add(fingers);
+      const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.035, 6, 10), mHand); thumb.position.set(sx * 0.034, -0.03, 0.02); thumb.rotation.z = sx * 0.6; hand.add(thumb);
       J['hand' + side] = hand;
       const hip = (J['hip' + side] = new THREE.Group()); hip.position.set(sx * 0.092, -0.03, 0); J.hips.add(hip);
-      hip.add(lathe(limb(0.088, 0.062, 0.44, 0.006, 0.3), mP, { sz: 1.05 }));
       const kn = (J['kn' + side] = new THREE.Group()); kn.position.y = -0.44; hip.add(kn);
-      kn.add(lathe(limb(0.064, 0.058, 0.16), mP));
-      kn.add(lathe([[0.058, -0.14], [0.06, -0.2], [0.055, -0.28], [0.042, -0.38], [0.038, -0.42], [0, -0.43]], mSock));
-      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 10), mShoe); shoe.scale.set(0.82, 0.6, 2.0); shoe.position.set(0, -0.46, 0.055); shoe.castShadow = true; kn.add(shoe);
+      // pant leg over sock, as one smooth swept leg
+      const pantLeg = new Sweep(mP, (t) => legR(t) + (t > 0.62 ? 0.006 : 0.003), 0, 0.7, 26), sockTube = new Sweep(mSock, legR, 0.62, 1, 12);
+      J.hips.add(pantLeg.mesh, sockTube.mesh);
+      this.sweeps.push({ kind: 'leg', side, parts: [pantLeg, sockTube] });
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 14), mShoe); shoe.scale.set(0.8, 0.62, 2.0); shoe.position.set(0, -0.46, 0.055); shoe.castShadow = true; kn.add(shoe);
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.25), mat('#e8e4da', 0.6)); sole.position.set(0, -0.488, 0.055); kn.add(sole);
     }
     this.joints = ['hips', 'torso', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR'];
@@ -124,6 +278,32 @@ export class Figure {
     }
     const p = pose.root || [0, 0, 0];
     this.body.position.set(p[0], p[1], p[2]);
+    this.sync();
+  }
+
+  // Re-sweep arms and legs through the current joint positions
+  sync() {
+    const J = this.j;
+    this.root.updateMatrixWorld(true);
+    const w = (obj, x, y, z) => obj.localToWorld(new THREE.Vector3(x, y, z));
+    for (const s of this.sweeps) {
+      const S = s.side;
+      let pts, anchor, up;
+      if (s.kind === 'leg') {
+        anchor = J.hips;
+        pts = [w(J['hip' + S], 0, 0.05, 0), w(J['hip' + S], 0, -0.22, 0.01), w(J['kn' + S], 0, 0, 0), w(J['kn' + S], 0, -0.22, -0.01), w(J['kn' + S], 0, -0.44, 0)];
+        up = new THREE.Vector3(0, 0, 1).transformDirection(J['hip' + S].matrixWorld);
+      } else {
+        anchor = J.torso;
+        pts = [w(J['sh' + S], 0, 0.01, 0), w(J['sh' + S], 0, -0.15, 0), w(J['el' + S], 0, 0, 0), w(J['el' + S], 0, -0.13, 0), w(J['el' + S], 0, -0.27, 0)];
+        up = new THREE.Vector3(0, 0, 1).transformDirection(J['sh' + S].matrixWorld);
+      }
+      const inv = new THREE.Matrix4().copy(anchor.matrixWorld).invert();
+      const local = pts.map((p) => p.applyMatrix4(inv));
+      const upL = up.transformDirection(inv);
+      const curve = new THREE.CatmullRomCurve3(local, false, 'centripetal');
+      for (const part of s.parts) part.update(curve, upL);
+    }
   }
 
   static blend(a, b, t) {
@@ -256,11 +436,7 @@ export class Batter {
     this.fig.root.position.set(-0.98, 0, -0.22);
     this.fig.root.rotation.y = Math.PI / 2;
     this.holder.add(this.fig.root);
-    const wood = new THREE.MeshStandardMaterial({ color: '#cf9e64', roughness: 0.38 });
-    const bat = new THREE.Group();
-    const barrel = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.1], [0.016, -0.1], [0.012, -0.08], [0.012, 0.25], [0.022, 0.45], [0.032, 0.62], [0.034, 0.74], [0.03, 0.76], [0, 0.765]].map(([r, y]) => new THREE.Vector2(r, y)), 14), wood);
-    barrel.castShadow = true; bat.add(barrel);
-    const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.0135, 0.0135, 0.16, 10), mat('#1a1a1a', 0.8)); tape.position.y = 0.0; bat.add(tape);
+    const bat = makeBat();
     this.bat = bat;
     this.fig.j.torso.add(bat);
     this.fig.apply(B_STANCE);
@@ -273,6 +449,7 @@ export class Batter {
     armIK(J.shL, J.elL, hL, V(0.3, -1.0, 0.5));
     this.bat.position.copy(hR).add(V(0, -0.03, 0));
     this.bat.quaternion.setFromUnitVectors(UP, dir);
+    this.fig.sync();
   }
   setBatter(b) {
     this.mirror.scale.x = b.hand === 'L' ? -1 : 1;
@@ -394,7 +571,7 @@ export function catchersMitt() {
 export class Catcher {
   constructor(scene) {
     this.scene = scene;
-    this.fig = new Figure({ jersey: '#26292f', pants: '#f4f1e8', trim: '#1d6f72', sleeve: '#26292f', sock: '#1d6f72', skin: SKIN[0], cap: '#1d2226', helmet: true, scale: 1.0, number: 8 });
+    this.fig = new Figure({ jersey: '#26292f', pants: '#f4f1e8', trim: '#1d6f72', sleeve: '#26292f', sock: '#1d6f72', skin: SKIN[0], cap: '#1d2226', helmet: 'none', scale: 1.0, number: 8 });
     this.fig.root.position.set(0, 0, 0.98);
     this.fig.root.rotation.y = Math.PI;
     scene.add(this.fig.root);
@@ -407,8 +584,8 @@ export class Catcher {
     for (const sx of [-1, 1]) {
       const strap = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.4, 0.3), mat('#111', 0.6)); strap.position.set(sx * 0.12, 0.3, -0.02); strap.rotation.z = sx * 0.5; J.torso.add(strap);
     }
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.135, 24, 16), dark); shell.scale.set(1, 1.08, 1.12); shell.position.y = 0.11; J.headG.add(shell);
-    const cage = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.01, 6, 20), mat('#2f353a', 0.35, { metalness: 0.7 })); cage.position.set(0, 0.07, 0.13); J.headG.add(cage);
+    void dark;
+    const helm = catchersHelmet(); helm.position.y = 0.0; J.headG.add(helm);
     for (const k of ['knL', 'knR']) {
       const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10), gear); guard.position.set(0, -0.2, 0.04); J[k].add(guard);
     }
@@ -455,6 +632,7 @@ export class Catcher {
     this.local.copy(this.mitt.position).add(V(0, -0.05, 0.08));
     J.torso.worldToLocal(this.local);
     armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2));
+    this.fig.sync();
   }
 }
 

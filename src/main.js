@@ -86,7 +86,7 @@ function startGame(mode) {
 
 function nextPitch() {
   clearTimeout(S.advanceTimer);
-  hide('feedback'); hide('banner'); hide('btn-next'); show('matchup');
+  hide('feedback'); hide('banner'); hide('btn-next'); show('matchup'); show('controls');
   stage.endPitch();
   if (S.idx >= S.inning.pitches.length) return finish();
   const p = S.inning.pitches[S.idx];
@@ -129,8 +129,11 @@ function makeCall(call) {
   let wait = 5200;
   if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 6000; }
   else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 6000; }
+  // wait for the player: swap the call buttons for a big Next button
+  void wait;
+  $('next-label').textContent = S.idx >= S.inning.pitches.length ? 'SEE RESULTS ▶' : 'NEXT PITCH ▶';
+  hide('controls');
   show('btn-next');
-  S.advanceTimer = setTimeout(nextPitch, wait);
 }
 
 function finish() {

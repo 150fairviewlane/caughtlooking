@@ -64,7 +64,11 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @keyframes armed { 50% { filter: brightness(1.08); } }
 .pitch-no { min-width: 44px; text-align: center; color: var(--paper); font-weight: 800; font-size: 12px; line-height: 1.2; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .pitch-no b { display: block; font-family: var(--display); font-size: 20px; }
-.next-btn { position: fixed; right: 16px; bottom: calc(112px + var(--safe-b)); background: var(--ink); color: var(--paper); font-weight: 900; font-size: 14px; letter-spacing: .06em; padding: 12px 18px; border-radius: 999px; box-shadow: 0 4px 0 var(--orange); }
+.next-btn { position: fixed; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); width: min(480px, calc(100% - 28px)); height: 84px; border-radius: 20px; background: var(--orange); color: var(--ink); font-family: var(--display); font-size: 28px; letter-spacing: .03em; box-shadow: 0 6px 0 #a87800, 0 10px 28px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; gap: 12px; animation: nudge 1.4s ease-in-out infinite; z-index: 4; }
+.next-btn small { font-family: var(--body); font-size: 13px; font-weight: 700; opacity: .7; }
+.next-btn:active { transform: translate(-50%, 4px); box-shadow: 0 2px 0 #a87800; }
+@keyframes nudge { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.035); } }
+@media (prefers-reduced-motion: reduce) { .next-btn { animation: none; } }
 
 /* ---------- Feedback card ---------- */
 .feedback { position: fixed; left: 50%; top: calc(10px + var(--safe-t)); z-index: 3; transform: translateX(-50%); width: min(440px, calc(100% - 24px)); background: var(--paper); border-radius: 18px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.4); animation: rise .28s cubic-bezier(.2,.9,.3,1.2); }
@@ -148,14 +152,14 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #help .toggle { margin: 6px 0 16px; }
 
 /* ---- layout: keep the HUD cards off the stadium scoreboard ---- */
-.brand-logo { pointer-events: auto; width: 64px; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
+.brand-logo { pointer-events: auto; width: 104px; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
 .count-wrap { left: auto; right: 0; top: 52px; transform: none; }
 @media (max-width: 520px) {
-  .brand-logo { width: 50px; }
+  .brand-logo { width: 70px; }
   .count-wrap { left: 50%; right: auto; top: 0; transform: translateX(-50%); }
 }
 @media (min-width: 760px) {
-  .feedback { left: 16px; right: auto; top: calc(92px + var(--safe-t)); transform: none; width: 400px; }
+  .feedback { left: 16px; right: auto; top: calc(132px + var(--safe-t)); transform: none; width: 400px; }
   @keyframes rise { from { transform: translateY(-16px); opacity: 0; } }
 }
 
