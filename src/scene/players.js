@@ -420,8 +420,12 @@ export class Catcher {
     this.target = this.home.clone();
     this.local = new THREE.Vector3();
   }
-  setTarget(v, speed = 12) { this.target.copy(v); this.speed = speed; this.rollTarget = v.y < 0.6 ? Math.PI : 0; }
-  relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; }
+  setTarget(v, speed = 12) {
+    this.target.copy(v); this.speed = speed; this.rollTarget = v.y < 0.6 ? Math.PI : 0;
+    // whole-body reaction: rise for high pitches, sink and lean in for low ones, shade toward the side
+    this.bodyTarget = { y: THREE.MathUtils.clamp((v.y - 0.72) * 0.45, -0.13, 0.16), x: THREE.MathUtils.clamp(v.x * 0.35, -0.09, 0.09) };
+  }
+  relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; this.bodyTarget = { y: 0, x: 0 }; }
   update(dt) {
     const k = 1 - Math.exp(-(this.speed || 6) * dt);
     const before = this.mitt.position.clone();
@@ -437,6 +441,14 @@ export class Catcher {
     // low pitches are caught fingers-down (a real framing tell)
     this.roll = (this.roll || 0) + ((this.rollTarget || 0) - (this.roll || 0)) * (1 - Math.exp(-14 * dt));
     this.mitt.rotateZ(this.roll);
+    // body follows the pitch height a little (faster on the way out, easing back)
+    const bt = this.bodyTarget || { y: 0, x: 0 };
+    const bk = 1 - Math.exp(-(this.speed > 6 ? 12 : 4) * dt);
+    this.bodyY = (this.bodyY || 0) + (bt.y - (this.bodyY || 0)) * bk;
+    this.bodyX = (this.bodyX || 0) + (bt.x - (this.bodyX || 0)) * bk;
+    this.fig.body.position.set(-this.bodyX, this.crouch.root[1] + this.bodyY, 0); // root is turned to face the pitcher, so x is mirrored
+    this.fig.j.torso.rotation.x = this.crouch.torso[0] - this.bodyY * 1.3;
+    this.fig.j.neck.rotation.x = this.crouch.neck[0] + this.bodyY * 0.8;
     // reach the glove hand (left) toward the mitt
     const J = this.fig.j;
     this.fig.root.updateMatrixWorld(true);
