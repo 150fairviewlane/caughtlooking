@@ -1,8 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207m';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261207m';
-import { Sound } from './audio.js?v=20261207m';
-import { drawShareCard } from './sharecard.js?v=20261207m';
-import * as board from './board.js?v=20261207m';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207n';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261207n';
+import { Sound } from './audio.js?v=20261207n';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261207n';
+import { SHARE_LINK_URL } from './config.js?v=20261207n';
+import * as board from './board.js?v=20261207n';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -36,7 +37,7 @@ async function boot() {
   setupSignIn();
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207m');
+    const { Stage } = await import('./scene/stage.js?v=20261207n');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -454,32 +455,60 @@ async function share(sum, results) {
   });
   if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);
   const file = new File([blob], 'caught-looking-result.jpg', { type: 'image/jpeg' });
-  shareState = { blob, file, url: URL.createObjectURL(blob) };
-  $('share-img').src = shareState.url;
-  $('share-save').href = shareState.url;
+  const st = shareState = { blob, file, url: URL.createObjectURL(blob), link: null };
+  $('share-img').src = st.url;
+  $('share-save').href = st.url;
   $('share-status').textContent = '';
   const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
   $('share-native').classList.toggle('hidden', !canFiles && !navigator.share);
+  if (SHARE_LINK_URL) {
+    const btn = $('share-native');
+    btn.disabled = true; btn.textContent = 'MAKING LINK…';
+    const title = `${sum.score}/100 · ${sum.rank} · ` + (S.mode === 'daily' ? `Caught Looking #${inningNumber(today)}` : 'Caught Looking practice');
+    // one link per finished inning, even if the share sheet is opened again
+    const key = `${title}|${kinds.join('')}`;
+    if (share.cache && share.cache.key === key) st.link = share.cache.link;
+    else { st.link = await makeShareLink(blob, title); if (st.link) share.cache = { key, link: st.link }; }
+    if (shareState === st) { btn.disabled = false; btn.textContent = 'SHARE CARD'; }
+  }
   void sheet;
 }
 
-// Send only the card image: no extra text and no link, so apps don't add a second link-preview picture.
-// (A shared image can't carry a tap-through link; the card itself prints the site name.)
+// Upload a wide preview of the card; the link's preview picture is then the player's card, and tapping it opens the game.
+// Gives up after 8 seconds (then SHARE just sends the picture).
+async function makeShareLink(cardBlob, title) {
+  try {
+    const preview = await drawLinkPreview(cardBlob);
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(`${SHARE_LINK_URL.replace(/\/$/, '')}/card?t=${encodeURIComponent(title)}`, {
+      method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: preview, signal: ctl.signal,
+    });
+    clearTimeout(t);
+    if (!r.ok) return null;
+    const j = await r.json();
+    return typeof j.url === 'string' && j.url.startsWith('https://') ? j.url : null;
+  } catch { return null; }
+}
+
+// With a share link: send only the link (its preview is the card, and it opens the game).
+// Without one: send only the card picture, with no text, so apps don't add a second picture.
 async function shareNative() {
   if (!shareState) return;
-  const { file } = shareState;
+  const { file, link } = shareState;
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    if (link && navigator.share) await navigator.share({ url: link });
+    else if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
     else if (navigator.share) await navigator.share({ url: `https://${SITE}` });
     else throw new Error('no share');
   } catch (e) {
     if (e && e.name === 'AbortError') return;
-    $('share-status').textContent = 'Sharing isn’t available here. Press and hold the card to save it.';
+    $('share-status').textContent = 'Sharing isn’t available here. Press and hold the card to save it, or copy the link.';
   }
 }
 
 async function copyShareLink() {
-  try { await navigator.clipboard.writeText(`https://${SITE}`); toast('Link copied'); } catch { toast('Copy failed'); }
+  const link = (shareState && shareState.link) || `https://${SITE}`;
+  try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch { toast('Copy failed'); }
 }
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; show('toast'); clearTimeout(toast.t); toast.t = setTimeout(() => hide('toast'), 1800); }

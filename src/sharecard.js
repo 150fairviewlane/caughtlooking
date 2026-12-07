@@ -86,3 +86,33 @@ export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks,
 
   return new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.92));
 }
+
+// Wide 1200x630 picture used as the link preview (iMessage, X, etc. show links in this shape).
+// The full card sits on the left, with a "tap to play" nudge on the right.
+export async function drawLinkPreview(cardBlob) {
+  const PW = 1200, PH = 630;
+  const c = document.createElement('canvas'); c.width = PW; c.height = PH;
+  const g = c.getContext('2d');
+  const display = '"Bungee", Impact, "Arial Black", sans-serif';
+  const body = '"Inter Variable", Inter, "Helvetica Neue", Arial, sans-serif';
+  g.fillStyle = C.bg; g.fillRect(0, 0, PW, PH);
+  const glow = g.createRadialGradient(860, 300, 30, 860, 300, 520);
+  glow.addColorStop(0, 'rgba(253,185,19,0.22)'); glow.addColorStop(1, 'rgba(253,185,19,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, PW, PH);
+  const url = URL.createObjectURL(cardBlob);
+  try {
+    const card = await loadImage(url);
+    const ch = PH - 40, cw = ch * (card.width / card.height);
+    g.drawImage(card, 40, 20, cw, ch);
+  } finally { URL.revokeObjectURL(url); }
+  const cx = 860;
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = C.cream; g.font = `56px ${display}`;
+  g.fillText('YOU MAKE', cx, 210); g.fillText('THE CALL', cx, 278);
+  g.fillStyle = 'rgba(246,239,223,0.8)'; g.font = `600 30px ${body}`;
+  g.fillText("Today's inning is waiting.", cx, 340);
+  g.fillStyle = C.yellow; rr(g, cx - 210, 390, 420, 92, 22); g.fill();
+  g.fillStyle = C.ink; g.font = `40px ${display}`; g.fillText('TAP TO PLAY', cx, 452);
+  g.fillStyle = C.yellow; g.font = `30px ${display}`; g.fillText('CaughtLookingGame.com', cx, 560);
+  return new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', 0.85));
+}
