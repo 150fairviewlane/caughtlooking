@@ -64,12 +64,13 @@ export class Figure {
     if (number !== null) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 256;
       const g = c.getContext('2d');
-      g.font = '900 170px "Bungee", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '900 170px "Arial Black", "Helvetica Neue", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 14; g.strokeStyle = '#ffffff'; g.strokeText(String(number), 128, 138);
       g.fillStyle = trim; g.fillText(String(number), 128, 138);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const back = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.24), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 }));
       back.position.set(0, 0.3, -0.132); back.rotation.y = Math.PI; J.torso.add(back);
+      this.numberMesh = back;
     }
     J.neck = new THREE.Group(); J.neck.position.y = 0.53; J.torso.add(J.neck);
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.1, 14), mS); neck.position.y = 0.04; J.neck.add(neck);
@@ -207,7 +208,7 @@ export class Pitcher {
     const glove = fieldGlove('#3a2414'); this.fig.j.handL.add(glove);
     this.reset();
   }
-  setHand(h) { this.mirror.scale.x = h === 'L' ? -1 : 1; }
+  setHand(h) { this.mirror.scale.x = h === 'L' ? -1 : 1; if (this.fig.numberMesh) this.fig.numberMesh.scale.x = h === 'L' ? -1 : 1; }
   reset() { this.t = -1; this.fig.apply(P_SET); }
   start() { this.t = 0; }
   update(dt) {
@@ -276,6 +277,7 @@ export class Batter {
   setBatter(b) {
     this.mirror.scale.x = b.hand === 'L' ? -1 : 1;
     this.build(b);
+    if (this.fig.numberMesh) this.fig.numberMesh.scale.x = b.hand === 'L' ? -1 : 1;
     this.t = -1;
   }
   // swingAt: seconds after start when the bat should cross the plate (or null to take)

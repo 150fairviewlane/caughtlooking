@@ -141,7 +141,7 @@ function makePitch(rng, pitcher, batter, call) {
   const t = PITCH_TYPES[typeKey];
   const mph = Math.round(range(rng, t.v[0], t.v[1]));
   // some strikes are swings and misses: always a strike, often on a chase pitch out of the zone
-  const swing = call === 'S' && rng() < 0.24;
+  const swing = false; // swings disabled: every pitch is taken
   const target = placeTarget(rng, zone, swing && rng() < 0.55 ? 'B' : call);
   const armSign = pitcher.hand === 'R' ? -1 : 1; // RHP throwing arm at -x
   const release = { x: armSign * range(rng, 0.45, 0.62), y: range(rng, 1.68, 1.88), z: -16.6 };
