@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { Park } from './park.js?v=20261207f';
-import { Pitcher, Batter, Catcher, fielders, RELEASE_AT } from './players.js?v=20261207f';
-import { ballTexture } from './textures.js?v=20261207f';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261207f';
+import { Park } from './park.js?v=20261207m';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT } from './players.js?v=20261207m';
+import { ballTexture } from './textures.js?v=20261207m';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261207m';
 
 const CATCH_Z = 0.3;
 
