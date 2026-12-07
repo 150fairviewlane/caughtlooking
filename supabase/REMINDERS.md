@@ -19,24 +19,21 @@ Email providers only deliver mail "from" a domain whose owner has added a few se
 3. Resend shows 3 or 4 records (types **MX** and **TXT**, with a Name and a Value each).
    - If your domain's settings are at **Cloudflare**, Resend shows a **Sign in to Cloudflare / Auto configure** button. Tap it and approve, and you're done with this step.
    - Otherwise, open where you bought the domain (GoDaddy, Namecheap, Squarespace, Google…), find **DNS** or **DNS records**, and add each record exactly as Resend shows it (copy the Name and Value with the copy buttons). Tell Claude which company it is and Claude will give you the exact taps.
-   - **Namecheap:** see the Namecheap steps just below.
+   - **Bought through Replit (caughtlookinggame.com is):** see the Replit steps just below.
 4. Back in Resend, tap **Verify DNS Records**. It can take a few minutes (rarely a few hours) to turn green **Verified**.
 
-### Namecheap steps (for step 2)
-Keep the Resend page open in one Safari tab and Namecheap in another.
-1. Go to **namecheap.com**, sign in, tap the ☰ menu → **Domain List**.
-2. Next to `caughtlookinggame.com`, tap **Manage**, then the **Advanced DNS** tab.
-3. **TXT records** (Resend shows two: one for SPF, one named `resend._domainkey`). For each:
-   - Under **Host Records**, tap **Add New Record** → **TXT Record**.
-   - **Host:** copy Resend's Name *without* `.caughtlookinggame.com` on the end (Namecheap adds that itself). So it's `send` or `resend._domainkey`.
-   - **Value:** paste Resend's Value. **TTL:** Automatic.
-   - Tap the green ✓ to save.
-4. **MX record:** scroll down to **Mail Settings** and pick **Custom MX** from the dropdown. Tap **Add New Record**:
-   - **Host:** `send`. **Mail server / Value:** paste Resend's MX value (looks like `feedback-smtp.us-east-1.amazonses.com`). **Priority:** `10`. **TTL:** Automatic.
-   - Tap the green ✓.
-   - (This MX only covers the `send.` part of the domain, so it doesn't change anything else. If you use Namecheap's free *email forwarding*, tell Claude before switching to Custom MX.)
-5. If Resend lists a **DMARC** record (Name `_dmarc`), add it the same way as a TXT record with Host `_dmarc`. It's optional but helps emails land in the inbox.
-6. Go back to Resend and continue with the next line below.
+### Replit steps (for step 2)
+Keep the Resend page open in Safari and the Replit app open beside it.
+1. In the Replit app open **Tools** → **Domains** (under Replit Cloud) → tap `caughtlookinggame.com`.
+2. Expand **DNS Records**.
+3. For **each** record Resend lists, tap **Add DNS record**:
+   - **Type:** the same as Resend's (TXT or MX).
+   - **Hostname:** Resend's Name, just the part before `.caughtlookinggame.com` (for example `send`, `resend._domainkey`, `_dmarc`).
+   - **Value:** paste Resend's Value.
+   - **MX only, Priority:** `10`.
+   - Save.
+4. Resend's `_dmarc` record is optional but helps emails land in the inbox, so add it if it's listed.
+5. Go back to Resend and continue with the next line below. DNS changes usually show up within minutes, but can take longer.
 
 ## 3. Make a sending key
 1. In Resend open **API Keys** → **Create API Key**.
