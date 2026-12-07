@@ -249,7 +249,7 @@ export class ScoreboardTexture {
     g.fillStyle = '#0d1418'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#16232a'; g.fillRect(14, 14, W - 28, H - 28);
     // brand bar
-    g.fillStyle = '#ff6a1f'; g.fillRect(14, 14, W - 28, 96);
+    g.fillStyle = '#fdb913'; g.fillRect(14, 14, W - 28, 96);
     g.fillStyle = '#10181c';
     g.font = '900 70px "Bungee", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('CAUGHT LOOKING', W / 2, 64);
@@ -268,8 +268,8 @@ export class ScoreboardTexture {
       }
     };
     dots('BALL', s.balls, 3, 300, '#46d38a');
-    dots('STRIKE', s.strikes, 2, 370, '#ff6a1f');
-    dots('OUT', s.outs, 2, 440, '#ffcf4a');
+    dots('STRIKE', s.strikes, 2, 370, '#fdb913');
+    dots('OUT', s.outs, 2, 440, '#e5432f');
     g.textAlign = 'right';
     g.fillStyle = '#e9e4d6'; g.font = '800 44px "Inter", Arial, sans-serif';
     g.fillText('RUNS', W - 50, 290);

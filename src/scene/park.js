@@ -492,7 +492,7 @@ export class Park {
     for (const [x, z, yaw] of resample(offset(pts, n, 4), 1.2)) if (r() < 0.6) ppl.push([x, 18, z, yaw + Math.PI, 0]);
     this.addCrowd(ppl, 17);
     // umbrellas on the roof deck
-    const umb = new THREE.MeshStandardMaterial({ color: '#ff6a1f', roughness: 0.7 });
+    const umb = new THREE.MeshStandardMaterial({ color: '#fdb913', roughness: 0.7 });
     for (const [x, z] of resample(offset(pts, n, 9), 7)) {
       const u = new THREE.Mesh(new THREE.ConeGeometry(2.0, 0.9, 8), umb); u.position.set(x, 20.6, z); this.root.add(u);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6), this.m.steel); pole.position.set(x, 19.3, z); this.root.add(pole);
