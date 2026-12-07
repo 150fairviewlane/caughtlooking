@@ -36,3 +36,38 @@ Claude puts them into `src/config.js` and pushes. Pull in Replit, and the leader
 - **Removing a bad name:** Supabase → **Table Editor** → `players` → tick the row → **Delete**. The player keeps their score but drops off the named list.
 - **Seeing scores:** Table Editor → `scores`. One row per device per day.
 - **Updating later:** if Claude changes `setup.sql`, just paste and run it again. Saved scores and names are kept.
+
+---
+
+# Turning on "Sign in with X" (one time, about 20 minutes)
+
+X charges about 1 cent each time someone signs in (X has no free tier since Feb 2026). People stay signed in, so it is one charge per player per device, not per game.
+
+## A. Update the database
+1. Supabase → **SQL Editor** → **New query**.
+2. Paste the whole latest `supabase/setup.sql` (GitHub → file → **Raw** → copy) and tap **Run**. It keeps all scores and names.
+
+## B. Create the X app
+1. Go to **console.x.com** and sign in with the X account that should own the app (e.g. the game's account).
+2. Accept the developer agreement.
+3. **Billing → Credits:** add a card and buy the **smallest** credit pack. Turn **auto-recharge off** so it can never charge more than you bought.
+4. **New App** (Apps / Projects): name `Caught Looking`, short description "Daily umpire game. Sign-in shows players' @handles on the leaderboard."
+5. In the app, open **User authentication settings → Set up**:
+   - App permissions: **Read** (turn on **Request email from users** if it's offered).
+   - Type of App: **Web App, Automated App or Bot** (the "confidential client" one).
+   - Callback URI / Redirect URL: `https://cbiyorwpigommouxkyzr.supabase.co/auth/v1/callback`
+   - Website URL: `https://caughtlookinggame.com`
+   - Terms of service / Privacy policy (if required): `https://caughtlookinggame.com` for now.
+   - **Save**.
+6. Open **Keys and tokens** → **OAuth 2.0 Client ID and Client Secret**. Copy the **Client ID**, then tap **Generate/Regenerate** for the **Client Secret** and copy it. Keep these private: they go into Supabase, never into a chat.
+
+## C. Plug them into Supabase
+1. Supabase → **Authentication** → **Sign In / Providers** → **X / Twitter (OAuth 2.0)** → turn it **on**.
+2. Paste the **Client ID** and **Client Secret** → **Save**.
+3. Supabase → **Authentication** → **URL Configuration**:
+   - Site URL: `https://caughtlookinggame.com`
+   - Redirect URLs → **Add URL** for each:
+     `https://caughtlookinggame.com/**`, `https://*.replit.dev/**`, `https://*.replit.app/**`
+   - **Save**.
+
+Then tell Claude "X is set up", and the sign-in button gets switched on in the game.
