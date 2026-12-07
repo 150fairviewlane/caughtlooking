@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bungee@5/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
-  <link rel="stylesheet" href="styles.css?v=20261207f" />
+  <link rel="stylesheet" href="styles.css?v=20261207g" />
   <script type="importmap">
     {
       "imports": {
@@ -90,6 +90,7 @@
       <div id="intro-matchup" class="intro-matchup"></div>
       <button id="btn-play" class="primary">PLAY BALL</button>
       <button id="btn-practice" class="link">Warm up with a practice inning</button>
+      <button id="btn-board-intro" class="link board-link hidden">🏆 See today’s leaderboard</button>
       <button id="btn-guide" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
       <p id="loading" class="loading">Building the ballpark…</p>
     </div>
@@ -110,8 +111,14 @@
         <div><small>Avg time</small><strong id="res-time"></strong></div>
         <div><small>Streak</small><strong id="res-streak"></strong></div>
       </div>
+      <div id="res-standing" class="res-standing hidden" aria-live="polite">
+        <strong id="res-pct"></strong>
+        <span id="res-place"></span>
+      </div>
       <p class="res-best" id="res-best"></p>
+      <div id="claim-slot"></div>
       <button id="btn-share" class="primary">SHARE RESULT</button>
+      <button id="btn-board" class="toggle board-btn hidden">🏆 Leaderboard</button>
       <div class="res-next">Next inning in <b id="res-countdown"></b></div>
       <details class="res-detail">
         <summary>Pitch by pitch</summary>
@@ -148,7 +155,32 @@
     </div>
   </section>
 
+  <section id="board" class="sheet hidden" aria-label="Leaderboard">
+    <div class="card board-card">
+      <h2>Leaderboard</h2>
+      <div class="tabs" role="tablist">
+        <button class="tab" data-period="day" aria-pressed="true">Today</button>
+        <button class="tab" data-period="week" aria-pressed="false">This week</button>
+      </div>
+      <p id="board-sub" class="board-sub"></p>
+      <ol id="board-list" class="board-list"></ol>
+      <p id="board-me" class="board-me"></p>
+      <div id="board-claim-slot"></div>
+      <button id="board-edit" class="link hidden">Change my name</button>
+      <button class="primary" id="board-close">CLOSE</button>
+    </div>
+  </section>
+
+  <form id="claim" class="claim hidden" autocomplete="off">
+    <p id="claim-head" class="claim-head">Claim your spot on the leaderboard</p>
+    <input id="claim-name" class="claim-input" maxlength="18" placeholder="Display name" autocapitalize="words" spellcheck="false" />
+    <label class="x-input"><span>@</span><input id="claim-x" maxlength="16" placeholder="X handle (optional)" autocapitalize="off" spellcheck="false" /></label>
+    <p id="claim-err" class="claim-err"></p>
+    <button id="claim-save" type="submit" class="primary claim-save">CLAIM MY SPOT</button>
+    <button id="claim-later" type="button" class="link">Not now</button>
+  </form>
+
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261207f"></script>
+  <script type="module" src="src/main.js?v=20261207g"></script>
 </body>
 </html>

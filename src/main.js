@@ -1,7 +1,8 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207f';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207f';
-import { Sound } from './audio.js?v=20261207f';
-import { drawShareCard } from './sharecard.js?v=20261207f';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207g';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207g';
+import { Sound } from './audio.js?v=20261207g';
+import { drawShareCard } from './sharecard.js?v=20261207g';
+import * as board from './board.js?v=20261207g';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -31,9 +32,10 @@ async function boot() {
 
   const done = store.get('cl:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
+  if (board.boardEnabled) show('btn-board-intro');
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207f');
+    const { Stage } = await import('./scene/stage.js?v=20261207g');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -253,6 +255,112 @@ function showResults(results) {
   }).join('');
   $('btn-share').onclick = () => share(sum, results);
   tickCountdown();
+  showStanding(sum, results);
+}
+
+// ---------- leaderboard ----------
+let standingNow = null; // today's {rank, total, better_than} once known
+
+function pctLine(st) {
+  if (!st) return null;
+  if (st.better_than == null) return 'First ump in today!';
+  return `Better than ${st.better_than}% of umps today`;
+}
+
+function renderStanding(st) {
+  if (!st || !st.played) { hide('res-standing'); return; }
+  standingNow = st;
+  $('res-pct').textContent = pctLine(st);
+  $('res-place').textContent = `#${st.rank} of ${st.total} ump${st.total === 1 ? '' : 's'}`;
+  show('res-standing');
+}
+
+async function showStanding(sum, results) {
+  hide('res-standing'); hide('claim');
+  standingNow = null;
+  if (S.mode !== 'daily' || !board.boardEnabled) { hide('btn-board'); return; }
+  show('btn-board');
+  renderStanding(board.cachedStanding(today));
+  if (!standingNow) {
+    $('res-pct').textContent = 'Checking today’s board…'; $('res-place').textContent = '';
+    show('res-standing');
+  }
+  // submit (the server keeps only the first result per device per day; later calls just report the standing)
+  const st = await board.submitDay(today, sum, results);
+  if (S.mode !== 'daily' || $('results').classList.contains('hidden')) return;
+  if (!st || !st.ok) { if (!standingNow) hide('res-standing'); return; }
+  renderStanding(st);
+  if (!board.myName() && store.get('cl:claim-later') !== today) openClaim('claim-slot', `You’d rank <b>#${st.rank}</b> today. Put your name on the leaderboard.`);
+}
+
+function openClaim(slotId, headHtml) {
+  const f = $('claim');
+  $(slotId).appendChild(f);
+  $('claim-head').innerHTML = headHtml;
+  const mine = board.myName();
+  $('claim-name').value = mine ? mine.name : '';
+  $('claim-x').value = mine && mine.x ? mine.x : '';
+  $('claim-err').textContent = '';
+  $('claim-save').disabled = false;
+  $('claim-save').textContent = mine ? 'SAVE NAME' : 'CLAIM MY SPOT';
+  f.dataset.slot = slotId;
+  show('claim');
+}
+
+async function saveClaim(e) {
+  e.preventDefault();
+  const name = $('claim-name').value.trim();
+  const x = $('claim-x').value.trim().replace(/^@/, '');
+  if (name.length < 2) { $('claim-err').textContent = 'Pick a name with at least 2 characters.'; return; }
+  $('claim-save').disabled = true; $('claim-err').textContent = '';
+  const out = await board.claimName(name, x);
+  $('claim-save').disabled = false;
+  if (!out) { $('claim-err').textContent = 'Couldn’t reach the leaderboard. Try again in a moment.'; return; }
+  if (!out.ok) { $('claim-err').textContent = board.NAME_ERRORS[out.error] || 'Something went wrong. Try another name.'; return; }
+  hide('claim');
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  toast(`You’re on the board as ${out.name}`);
+  if ($('claim').dataset.slot === 'board-claim-slot' || !$('board').classList.contains('hidden')) loadBoard(boardPeriod);
+}
+
+let boardPeriod = 'day';
+async function openBoard() {
+  show('board');
+  hide('claim');
+  loadBoard(boardPeriod);
+}
+
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function loadBoard(period) {
+  boardPeriod = period;
+  document.querySelectorAll('#board .tab').forEach((t) => t.setAttribute('aria-pressed', t.dataset.period === period));
+  $('board-sub').textContent = 'Loading…';
+  $('board-list').innerHTML = '';
+  $('board-me').textContent = '';
+  hide('board-edit');
+  const data = await board.leaderboard(today, period);
+  if (boardPeriod !== period) return;
+  if (!data || !data.ok) { $('board-sub').textContent = 'Couldn’t load the leaderboard. Try again soon.'; return; }
+  const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  $('board-sub').textContent = period === 'week'
+    ? `${fmtDay(data.from)} – ${fmtDay(data.to)} · total points · ${data.total} ump${data.total === 1 ? '' : 's'}`
+    : `Inning #${inningNumber(today)} · ${data.total} ump${data.total === 1 ? '' : 's'} so far`;
+  const rows = data.rows || [];
+  $('board-list').innerHTML = rows.length ? rows.map((r) => {
+    const handle = r.x ? `<a href="https://x.com/${encodeURIComponent(r.x)}" target="_blank" rel="noopener nofollow">@${esc(r.x)}</a>` : '';
+    const detail = period === 'week' ? `<small>${r.days} day${r.days === 1 ? '' : 's'} · avg ${r.avg_score}</small>` : `<small>${r.correct}/${r.n}${r.rt != null ? ` · ${Number(r.rt).toFixed(2)}s` : ''}</small>`;
+    return `<li class="${r.me ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="who"><b>${esc(r.name)}</b>${handle}${handle ? ' ' : ''}${detail}</span><span class="pts">${r.score}</span></li>`;
+  }).join('') : `<li class="empty">${data.total ? 'No names on the board yet. Be the first to claim a spot!' : period === 'week' ? 'Nobody has played this week yet.' : 'Nobody has played today yet.'}</li>`;
+  const named = board.myName();
+  if (data.me) {
+    const inList = rows.some((r) => r.me);
+    if (!inList) $('board-me').textContent = `You: #${data.me.rank} of ${data.total} · ${data.me.score} ${period === 'week' ? 'pts' : ''}`.trim();
+    if (!named) openClaim('board-claim-slot', `You’re <b>#${data.me.rank}</b>. Add your name to show up here.`);
+  } else if (period === 'day') {
+    $('board-me').textContent = 'Play today’s inning to get on the board.';
+  }
+  if (named) show('board-edit');
 }
 
 function countUp(el, to) {
@@ -278,7 +386,8 @@ let shareState = null;
 function shareText(sum, results) {
   const head = S.mode === 'daily' ? `Caught Looking #${inningNumber(today)}` : 'Caught Looking (practice)';
   const helped = results.some((r) => r.guide) ? ' (zone guide on)' : '';
-  return `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nhttps://${SITE}`;
+  const pct = S.mode === 'daily' && standingNow && standingNow.better_than != null ? `\nBetter than ${standingNow.better_than}% of umps today. Can you beat me?` : '';
+  return `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right${pct}\nhttps://${SITE}`;
 }
 
 // Share button: build the result card image, then show it with share / save / copy options
@@ -295,6 +404,7 @@ async function share(sum, results) {
     label: S.mode === 'daily' ? `Inning #${inningNumber(today)}` : 'Practice inning',
     dateText: new Date(today + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     guide: results.some((r) => r.guide), site: SITE,
+    pct: S.mode === 'daily' && standingNow ? standingNow.better_than : null,
   });
   if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);
   const file = new File([blob], 'caught-looking-result.jpg', { type: 'image/jpeg' });
@@ -357,9 +467,16 @@ $('share-close').addEventListener('click', () => hide('share-sheet'));
 $('btn-guide').addEventListener('click', toggleGuide);
 $('btn-guide2').addEventListener('click', toggleGuide);
 $('btn-help-close').addEventListener('click', () => hide('help'));
+$('btn-board').addEventListener('click', openBoard);
+$('btn-board-intro').addEventListener('click', openBoard);
+$('board-close').addEventListener('click', () => { hide('board'); if ($('claim').dataset.slot === 'board-claim-slot') hide('claim'); });
+document.querySelectorAll('#board .tab').forEach((t) => t.addEventListener('click', () => loadBoard(t.dataset.period)));
+$('board-edit').addEventListener('click', () => { hide('board-edit'); openClaim('board-claim-slot', 'Change how your name shows on the board.'); });
+$('claim').addEventListener('submit', saveClaim);
+$('claim-later').addEventListener('click', () => { store.set('cl:claim-later', today); hide('claim'); });
 $('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn(); });
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
+  if (e.repeat || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return;
   const k = e.key.toLowerCase();
   if (k === 'arrowleft' || k === 'b') makeCall('B');
   else if (k === 'arrowright' || k === 's') makeCall('S');

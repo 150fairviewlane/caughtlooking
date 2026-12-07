@@ -11,7 +11,7 @@ function rr(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
-export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks, label, dateText, guide, site }) {
+export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks, label, dateText, guide, site, pct }) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const display = '"Bungee", Impact, "Arial Black", sans-serif';
@@ -80,7 +80,7 @@ export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks,
 
   // footer
   g.fillStyle = 'rgba(246,239,223,0.75)'; g.font = `600 34px ${body}`;
-  g.fillText('Can you call it better?', W / 2, H - 150);
+  g.fillText(pct != null ? `Better than ${pct}% of umps today. Can you beat me?` : 'Can you call it better?', W / 2, H - 150);
   g.fillStyle = C.yellow; g.font = `52px ${display}`;
   g.fillText(site, W / 2, H - 84);
 

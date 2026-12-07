@@ -10,7 +10,10 @@ It's a static site (no build step). Serve the folder, e.g. `npx serve .` or `pyt
 ## Files
 - `src/daily.js` – seeded daily inning generator, strike zone math, count/bases bookkeeping
 - `src/scoring.js` – per-pitch points, ranks, share line
-- `src/main.js` – game flow, HUD, results, local streaks (localStorage)
+- `src/main.js` – game flow, HUD, results, local streaks (localStorage), leaderboard UI
+- `src/board.js` – leaderboard calls (save score, percentile, claim name, boards)
+- `src/config.js` – leaderboard connection (Supabase URL + publishable key; empty = leaderboard off)
+- `supabase/setup.sql` – database tables and functions (paste into Supabase SQL Editor); `supabase/SETUP.md` – step-by-step setup
 - `src/audio.js` – synthesized mitt pop, crowd, chimes
 - `src/scene/park.js` – Atlanta-style ballpark (dimensions, brick, canopy, crowd, skyline)
 - `src/scene/players.js` – stylized pitcher, batter, catcher, fielders
