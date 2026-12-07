@@ -1,6 +1,7 @@
 import { generateInning, etDateKey, inningNumber, replayState } from './daily.js';
 import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js';
 import { Sound } from './audio.js';
+import { drawShareCard } from './sharecard.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -249,14 +250,57 @@ function tickCountdown() {
   if (!$('results').classList.contains('hidden')) tickCountdown.t = setTimeout(tickCountdown, 1000);
 }
 
-async function share(sum, results) {
+const SITE = 'CaughtLookingGame.com';
+let shareState = null;
+
+function shareText(sum, results) {
   const head = S.mode === 'daily' ? `Caught Looking #${inningNumber(today)}` : 'Caught Looking (practice)';
   const helped = results.some((r) => r.guide) ? ' (zone guide on)' : '';
-  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nCaughtLookingGame.com`;
+  return `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nhttps://${SITE}`;
+}
+
+// Share button: build the result card image, then show it with share / save / copy options
+async function share(sum, results) {
+  const sheet = $('share-sheet');
+  show('share-sheet');
+  $('share-img').removeAttribute('src');
+  $('share-status').textContent = 'Making your card…';
+  const inn = S.inning;
+  const kinds = results.map((r) => r.kind);
+  const ks = results.map((r, i) => replayState(inn, i + 1).outs > replayState(inn, i).outs);
+  const blob = await drawShareCard({
+    score: sum.score, rank: sum.rank, correct: sum.correct, n: sum.n, avgRt: sum.avgRt, kinds, ks,
+    label: S.mode === 'daily' ? `Inning #${inningNumber(today)}` : 'Practice inning',
+    dateText: new Date(today + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    guide: results.some((r) => r.guide), site: SITE,
+  });
+  if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);
+  const file = new File([blob], 'caught-looking-result.jpg', { type: 'image/jpeg' });
+  shareState = { blob, file, url: URL.createObjectURL(blob), text: shareText(sum, results) };
+  $('share-img').src = shareState.url;
+  $('share-save').href = shareState.url;
+  $('share-status').textContent = '';
+  const canFiles = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  $('share-native').classList.toggle('hidden', !canFiles && !navigator.share);
+  void sheet;
+}
+
+async function shareNative() {
+  if (!shareState) return;
+  const { file, text } = shareState;
   try {
-    if (navigator.share) { await navigator.share({ text }); return; }
-  } catch (e) { if (e && e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch { toast('Copy failed'); }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text });
+    else if (navigator.share) await navigator.share({ text });
+    else throw new Error('no share');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    $('share-status').textContent = 'Sharing isn’t available here. Press and hold the card to save it, or copy the text.';
+  }
+}
+
+async function copyShareText() {
+  if (!shareState) return;
+  try { await navigator.clipboard.writeText(shareState.text); toast('Result text copied'); } catch { toast('Copy failed'); }
 }
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; show('toast'); clearTimeout(toast.t); toast.t = setTimeout(() => hide('toast'), 1800); }
@@ -272,6 +316,9 @@ $('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); }
 $('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
 $('btn-again').addEventListener('click', () => startGame('practice'));
 $('btn-help').addEventListener('click', () => show('help'));
+$('share-native').addEventListener('click', shareNative);
+$('share-copy').addEventListener('click', copyShareText);
+$('share-close').addEventListener('click', () => hide('share-sheet'));
 $('btn-guide').addEventListener('click', toggleGuide);
 $('btn-guide2').addEventListener('click', toggleGuide);
 $('btn-help-close').addEventListener('click', () => hide('help'));

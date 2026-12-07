@@ -133,6 +133,20 @@
     </div>
   </section>
 
+  <section id="share-sheet" class="sheet hidden" aria-label="Share your result">
+    <div class="card share-card">
+      <img id="share-img" class="share-img" alt="Your Caught Looking result card" />
+      <p id="share-status" class="share-status"></p>
+      <button id="share-native" class="primary">SHARE CARD</button>
+      <div class="share-row">
+        <a id="share-save" class="toggle" download="caught-looking-result.jpg" href="#">Save image</a>
+        <button id="share-copy" class="toggle">Copy text</button>
+      </div>
+      <p class="share-hint">Tip: press and hold the card to save it to Photos.</p>
+      <button id="share-close" class="link">Close</button>
+    </div>
+  </section>
+
   <div id="toast" class="toast hidden"></div>
   <script type="module" src="src/main.js"></script>
 </body>
