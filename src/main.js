@@ -125,9 +125,9 @@ function makeCall(call) {
   S.idx++;
   const st = renderCount();
   const prev = replayState(S.inning, S.idx - 1);
-  let wait = 2600;
-  if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 3000; }
-  else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 3000; }
+  let wait = 5200;
+  if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 6000; }
+  else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 6000; }
   show('btn-next');
   S.advanceTimer = setTimeout(nextPitch, wait);
 }

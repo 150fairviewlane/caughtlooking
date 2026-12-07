@@ -140,10 +140,21 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
   .fb-stats { padding: 6px 4px 8px; }
 }
 @media (max-width: 520px) {
-  .count-wrap { top: 50px; }
   .feedback { top: calc(8px + var(--safe-t)); }
 }
 
 .toggle { display: block; margin: 12px auto 0; background: var(--paper2); color: var(--ink); font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; min-height: 40px; }
 .toggle[aria-pressed="true"] { background: var(--teal); color: var(--paper); }
 #help .toggle { margin: 6px 0 16px; }
+
+/* ---- layout: keep the HUD cards off the stadium scoreboard ---- */
+.brand-logo { pointer-events: auto; width: 64px; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
+.count-wrap { left: auto; right: 0; top: 52px; transform: none; }
+@media (max-width: 520px) {
+  .brand-logo { width: 50px; }
+  .count-wrap { left: 50%; right: auto; top: 0; transform: translateX(-50%); }
+}
+@media (min-width: 760px) {
+  .feedback { left: 16px; right: auto; top: calc(92px + var(--safe-t)); transform: none; width: 400px; }
+  @keyframes rise { from { transform: translateY(-16px); opacity: 0; } }
+}
