@@ -1,8 +1,8 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207g';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207g';
-import { Sound } from './audio.js?v=20261207g';
-import { drawShareCard } from './sharecard.js?v=20261207g';
-import * as board from './board.js?v=20261207g';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207h';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207h';
+import { Sound } from './audio.js?v=20261207h';
+import { drawShareCard } from './sharecard.js?v=20261207h';
+import * as board from './board.js?v=20261207h';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -35,7 +35,7 @@ async function boot() {
   if (board.boardEnabled) show('btn-board-intro');
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207g');
+    const { Stage } = await import('./scene/stage.js?v=20261207h');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());

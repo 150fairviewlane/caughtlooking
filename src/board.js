@@ -1,6 +1,6 @@
 // Talks to the leaderboard backend (Supabase functions in supabase/setup.sql).
 // Every call is best-effort: if the network or backend is down, the game carries on without it.
-import { BOARD_URL, BOARD_KEY } from './config.js?v=20261207g';
+import { BOARD_URL, BOARD_KEY } from './config.js?v=20261207h';
 
 export const boardEnabled = !!(BOARD_URL && BOARD_KEY);
 
