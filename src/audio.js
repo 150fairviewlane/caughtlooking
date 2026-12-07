@@ -1,0 +1,80 @@
+// Tiny synthesized sound kit (no audio files needed).
+export class Sound {
+  constructor() { this.ctx = null; this.muted = false; }
+
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.connect(this.ctx.destination);
+    this.noise = this.makeNoise();
+    this.crowd();
+  }
+
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
+  }
+
+  makeNoise() {
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+    return buf;
+  }
+
+  crowd() {
+    const src = this.ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 520; lp.Q.value = 0.6;
+    const g = this.ctx.createGain(); g.gain.value = 0.07;
+    const lfo = this.ctx.createOscillator(); lfo.frequency.value = 0.13;
+    const lfoG = this.ctx.createGain(); lfoG.gain.value = 0.025;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(lp); lp.connect(g); g.connect(this.master);
+    src.start(); lfo.start();
+    this.crowdGain = g;
+  }
+
+  swell(amount = 0.25, dur = 1.6) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amount, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + dur + 0.1);
+  }
+
+  pop() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noise;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 1.2;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(1.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t); src.stop(t + 0.12);
+    const o = this.ctx.createOscillator(); o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.1);
+    const og = this.ctx.createGain(); og.gain.setValueAtTime(0.7, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.14);
+  }
+
+  tone(freqs, type = 'sine', dur = 0.14, vol = 0.18) {
+    if (!this.ctx) return;
+    let t = this.ctx.currentTime;
+    for (const f of freqs) {
+      const o = this.ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+      t += dur * 0.7;
+    }
+  }
+
+  good() { this.tone([660, 990], 'triangle', 0.12, 0.16); }
+  bad() { this.tone([220, 165], 'sawtooth', 0.16, 0.07); }
+  tick() { this.tone([1200], 'square', 0.03, 0.03); }
+}

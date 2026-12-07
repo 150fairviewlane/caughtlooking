@@ -1,0 +1,273 @@
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js';
+import { Sound } from './audio.js';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+
+const sound = new Sound();
+sound.setMuted(!!store.get('rhu:muted'));
+let stage = null;
+
+const today = etDateKey();
+const S = {
+  mode: 'daily', inning: null, idx: 0, results: [], phase: 'idle',
+  crossAt: 0, timer: null, advanceTimer: null, lastBatter: -1,
+};
+
+// ---------- boot ----------
+async function boot() {
+  const daily = generateInning(today);
+  $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('intro-no').textContent = `Inning #${inningNumber(today)}`;
+  const p = daily.pitcher;
+  $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · Atlanta-style park`;
+  syncSoundBtn();
+
+  const done = store.get('rhu:day:' + today);
+  if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
+
+  try {
+    const { Stage } = await import('./scene/stage.js');
+    stage = new Stage($('view'));
+    stage.on('cross', onCross);
+    stage.on('catch', () => sound.pop());
+    let last = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      stage.update(dt);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    $('loading').classList.add('hidden');
+  } catch (e) {
+    console.error(e);
+    $('loading').textContent = 'Could not start 3D on this device: ' + e.message;
+  }
+}
+
+function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); }
+
+// ---------- game flow ----------
+function startGame(mode) {
+  sound.init();
+  S.mode = mode;
+  const key = mode === 'daily' ? today : 'practice-' + Date.now();
+  S.inning = generateInning(key);
+  S.idx = 0; S.results = []; S.lastBatter = -1;
+  if (mode === 'daily') {
+    const saved = store.get('rhu:day:' + today);
+    if (saved && saved.finished) { showResults(saved.results); return; }
+    if (saved && saved.results) { S.results = saved.results; S.idx = saved.results.length; }
+  }
+  $('intro').classList.add('hidden');
+  $('results').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  $('controls').classList.remove('hidden');
+  renderCount();
+  setTimeout(nextPitch, 900);
+}
+
+function nextPitch() {
+  clearTimeout(S.advanceTimer);
+  hide('feedback'); hide('banner'); hide('btn-next'); show('matchup');
+  stage.endPitch();
+  if (S.idx >= S.inning.pitches.length) return finish();
+  const p = S.inning.pitches[S.idx];
+  const b = S.inning.batters[p.batter];
+  let delay = 700;
+  if (p.batter !== S.lastBatter) {
+    S.lastBatter = p.batter;
+    stage.setMatchup(S.inning.pitcher, b);
+    delay = 1300;
+  }
+  renderCount();
+  S.phase = 'delivery';
+  setTimeout(() => { if (S.phase === 'delivery') stage.throwPitch(p); }, delay);
+}
+
+function onCross() {
+  if (S.phase !== 'delivery') return;
+  S.phase = 'await';
+  S.crossAt = performance.now();
+  for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = false; $(id).classList.add('armed'); }
+  S.timer = setTimeout(() => makeCall(null), CALL_WINDOW * 1000);
+}
+
+function makeCall(call) {
+  if (S.phase !== 'await') return;
+  clearTimeout(S.timer);
+  S.phase = 'feedback';
+  const rt = (performance.now() - S.crossAt) / 1000;
+  const p = S.inning.pitches[S.idx];
+  const r = scorePitch(p, call, rt);
+  S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind });
+  for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
+  if (S.mode === 'daily') store.set('rhu:day:' + today, { results: S.results, finished: false });
+  r.correct ? sound.good() : sound.bad();
+  stage.showReplay(p, call ? r.correct : null);
+  showFeedback(p, call, rt, r);
+  S.idx++;
+  const st = renderCount();
+  const prev = replayState(S.inning, S.idx - 1);
+  let wait = 2600;
+  if (st.outs > prev.outs) { banner('RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 3000; }
+  else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 3000; }
+  show('btn-next');
+  S.advanceTimer = setTimeout(nextPitch, wait);
+}
+
+function finish() {
+  S.phase = 'done';
+  hide('controls'); hide('hud'); hide('btn-next');
+  if (S.mode === 'daily') {
+    store.set('rhu:day:' + today, { results: S.results, finished: true });
+    const st = store.get('rhu:streak') || { last: null, count: 0 };
+    if (st.last !== today) {
+      const y = etDateKey(new Date(Date.now() - 86400000));
+      st.count = st.last === y ? st.count + 1 : 1;
+      st.last = today;
+      store.set('rhu:streak', st);
+    }
+  }
+  showResults(S.results);
+}
+
+// ---------- UI rendering ----------
+function renderCount() {
+  const st = replayState(S.inning, S.idx);
+  const dots = (sel, n) => document.querySelectorAll(sel + ' i').forEach((el, i) => el.classList.toggle('on', i < n));
+  dots('.count-line:nth-child(1)', st.balls);
+  dots('.count-line.strikes', st.strikes);
+  dots('.count-line.outs', st.outs);
+  ['b1', 'b2', 'b3'].forEach((c, i) => document.querySelector('.' + c).classList.toggle('on', st.bases[i]));
+  $('runs').textContent = st.runs;
+  const b = S.inning.batters[st.batterIndex];
+  const pit = S.inning.pitcher;
+  $('matchup').innerHTML = `#${b.number} ${b.name} <em>· ${b.hand === 'R' ? 'RHB' : 'LHB'} · ${fmtHeight(b.height)}</em>`;
+  const n = S.inning.pitches.length;
+  $('pitch-no').innerHTML = `PITCH<b>${Math.min(S.idx + 1, n)}</b>`;
+  const p = S.inning.pitches[Math.max(0, S.idx - 1)];
+  stage && stage.updateBoard({ ...st, batter: `#${b.number} ${b.name}`, pitcher: `#${pit.number} ${pit.name}`, mph: S.idx ? p.mph : null });
+  return st;
+}
+
+function fmtHeight(m) { const inches = Math.round(m / 0.0254); return `${Math.floor(inches / 12)}'${inches % 12}"`; }
+
+function showFeedback(p, call, rt, r) {
+  const fb = $('feedback');
+  fb.className = 'feedback ' + (r.kind === 'none' ? 'none' : r.correct ? 'good' : 'bad');
+  $('fb-icon').textContent = r.kind === 'none' ? '…' : r.correct ? '✓' : '✕';
+  $('fb-title').textContent = r.kind === 'none' ? 'TOO SLOW' : r.correct ? (Math.abs(p.edgeIn) < 1 ? 'PAINTED IT' : 'GOOD CALL') : 'MISSED IT';
+  $('fb-pts').textContent = `+${r.pts.toFixed(1)}`;
+  const truth = p.call === 'S' ? 'STRIKE' : 'BALL';
+  $('fb-sub').textContent = call ? `You called ${call === 'S' ? 'strike' : 'ball'} · It was ${truth.toLowerCase()}` : `No call · It was ${truth.toLowerCase()}`;
+  const e = Math.abs(p.edgeIn);
+  $('fb-edge').textContent = `${e.toFixed(1)} in`;
+  $('fb-edge2').textContent = `${p.edgeIn >= 0 ? 'in' : 'off'} · ${p.where}`;
+  $('fb-time').textContent = call ? `${rt.toFixed(2)} s` : '—';
+  const d = rt - PAR;
+  $('fb-time2').textContent = call ? `${d <= 0 ? '' : '+'}${d.toFixed(2)} vs par` : 'no call';
+  $('fb-time2').className = call ? (d <= 0 ? 'fast' : 'slow') : '';
+  $('fb-pitch').textContent = `${p.mph} mph`;
+  $('fb-pitch2').textContent = `${p.typeName} · ${S.inning.pitcher.hand}HP`;
+  show('feedback');
+  hide('matchup');
+}
+
+function banner(text, kind) {
+  const b = $('banner');
+  b.className = 'banner ' + kind;
+  $('banner-text').textContent = text;
+  // restart animation
+  const t = $('banner-text'); t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  clearTimeout(banner.t);
+  banner.t = setTimeout(() => hide('banner'), 1700);
+}
+
+function showResults(results) {
+  const inn = S.inning && S.inning.pitches.length === results.length ? S.inning : generateInning(today);
+  S.inning = inn;
+  const sum = summarize(inn, results);
+  hide('intro'); hide('hud'); hide('controls'); hide('feedback'); hide('btn-next');
+  $('results').classList.remove('hidden');
+  $('res-label').textContent = S.mode === 'daily' ? `FINAL · INNING #${inningNumber(today)}` : 'PRACTICE INNING';
+  countUp($('res-score'), sum.score);
+  $('res-rank').textContent = sum.rank;
+  $('res-grid').innerHTML = results.map((r, i) => {
+    const st = replayState(inn, i + 1), pv = replayState(inn, i);
+    return `<i class="${r.kind}${st.outs > pv.outs ? ' k' : ''}" title="Pitch ${i + 1}"></i>`;
+  }).join('');
+  $('res-correct').textContent = `${sum.correct}/${sum.n}`;
+  $('res-time').textContent = sum.avgRt ? sum.avgRt.toFixed(2) + 's' : '—';
+  const streak = store.get('rhu:streak');
+  $('res-streak').textContent = S.mode === 'daily' && streak ? `${streak.count}🔥` : '—';
+  $('res-best').innerHTML = sum.best
+    ? `Best call: pitch ${sum.best.i + 1}, a ${inn.pitches[sum.best.i].mph} mph ${inn.pitches[sum.best.i].typeName.toLowerCase()} only <b>${sum.best.edge.toFixed(1)} in</b> from the edge.`
+    : 'Tough day behind the dish. Tomorrow’s a new inning.';
+  $('res-list').innerHTML = results.map((r, i) => {
+    const p = inn.pitches[i];
+    const truth = p.call === 'S' ? 'Strike' : 'Ball';
+    const yours = r.call ? (r.call === 'S' ? 'strike' : 'ball') : 'no call';
+    return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
+  }).join('');
+  $('btn-share').onclick = () => share(sum, results);
+  tickCountdown();
+}
+
+function countUp(el, to) {
+  const t0 = performance.now();
+  const f = (now) => { const k = Math.min(1, (now - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
+
+function tickCountdown() {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(now);
+  const g = (t) => +parts.find((p) => p.type === t).value;
+  const left = 86400 - (g('hour') * 3600 + g('minute') * 60 + g('second'));
+  const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
+  $('res-countdown').textContent = `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  clearTimeout(tickCountdown.t);
+  if (!$('results').classList.contains('hidden')) tickCountdown.t = setTimeout(tickCountdown, 1000);
+}
+
+async function share(sum, results) {
+  const head = S.mode === 'daily' ? `Ring Him Up #${inningNumber(today)}` : 'Ring Him Up (practice)';
+  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nringhimup.com`;
+  try {
+    if (navigator.share) { await navigator.share({ text }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch { toast('Copy failed'); }
+}
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; show('toast'); clearTimeout(toast.t); toast.t = setTimeout(() => hide('toast'), 1800); }
+function show(id) { $(id).classList.remove('hidden'); }
+function hide(id) { $(id).classList.add('hidden'); }
+
+// ---------- input ----------
+const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+press('btn-ball', () => makeCall('B'));
+press('btn-strike', () => makeCall('S'));
+$('btn-next').addEventListener('click', () => { if (S.phase === 'feedback') nextPitch(); });
+$('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); });
+$('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
+$('btn-again').addEventListener('click', () => startGame('practice'));
+$('btn-help').addEventListener('click', () => show('help'));
+$('btn-help-close').addEventListener('click', () => hide('help'));
+$('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('rhu:muted', sound.muted); syncSoundBtn(); });
+window.addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'b') makeCall('B');
+  else if (k === 'arrowright' || k === 's') makeCall('S');
+  else if ((k === 'enter' || k === ' ') && S.phase === 'feedback') nextPitch();
+});
+
+// expose for automated checks
+window.__rhu = { S, makeCall, startGame, finish, get stage() { return stage; } };
+
+boot();

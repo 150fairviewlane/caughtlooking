@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#10181c" />
+  <meta name="description" content="You're the ump. Call balls and strikes on today's half-inning. A new inning every day." />
+  <title>Ring Him Up — Daily Umpire Game</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bungee@5/index.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="brand-chip">RING<span>HIM</span>UP</div>
+      <div class="hud-actions">
+        <button id="btn-sound" class="icon-btn" aria-label="Sound on/off">
+          <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        </button>
+        <button id="btn-help" class="icon-btn" aria-label="How to play">?</button>
+      </div>
+    </div>
+    <div class="count-wrap">
+    <div class="count-card">
+      <div class="count-col">
+        <div class="count-line"><b>B</b><i></i><i></i><i></i></div>
+        <div class="count-line strikes"><b>S</b><i></i><i></i></div>
+        <div class="count-line outs"><b>O</b><i></i><i></i></div>
+      </div>
+      <div class="diamond" aria-label="Runners">
+        <span class="base b2"></span><span class="base b3"></span><span class="base b1"></span>
+      </div>
+      <div class="runs"><small>R</small><strong id="runs">0</strong></div>
+    </div>
+    <div id="matchup" class="matchup"></div>
+    </div>
+  </div>
+
+  <div id="feedback" class="feedback hidden" role="status">
+    <div class="fb-head"><span id="fb-icon"></span><span id="fb-title"></span><span id="fb-pts"></span></div>
+    <div id="fb-sub" class="fb-sub"></div>
+    <div class="fb-stats">
+      <div><small>EDGE</small><strong id="fb-edge"></strong><em id="fb-edge2"></em></div>
+      <div><small>TIME</small><strong id="fb-time"></strong><em id="fb-time2"></em></div>
+      <div><small>PITCH</small><strong id="fb-pitch"></strong><em id="fb-pitch2"></em></div>
+    </div>
+  </div>
+
+  <div id="banner" class="banner hidden"><span id="banner-text"></span></div>
+
+  <div id="controls" class="controls hidden">
+    <button id="btn-ball" class="call-btn ball" disabled><span>BALL</span><kbd>←</kbd></button>
+    <div id="pitch-no" class="pitch-no"></div>
+    <button id="btn-strike" class="call-btn strike" disabled><span>STRIKE</span><kbd>→</kbd></button>
+  </div>
+  <button id="btn-next" class="next-btn hidden" aria-label="Next pitch">NEXT ›</button>
+
+  <section id="intro" class="sheet">
+    <div class="card intro-card">
+      <div class="logo">RING<br/>HIM UP</div>
+      <p class="tag">You're behind the plate. Call today's half-inning.</p>
+      <div class="meta"><span id="intro-date"></span><span id="intro-no"></span></div>
+      <ol class="how">
+        <li><b>Every pitch is taken.</b> No swings, so it all comes down to you.</li>
+        <li>Tap <b>Ball</b> or <b>Strike</b> the moment it hits the mitt. Faster is worth more.</li>
+        <li>Three strikeouts end the inning. Same pitches for everyone, every day.</li>
+      </ol>
+      <div id="intro-matchup" class="intro-matchup"></div>
+      <button id="btn-play" class="primary">PLAY BALL</button>
+      <button id="btn-practice" class="link">Warm up with a practice inning</button>
+      <p id="loading" class="loading">Building the ballpark…</p>
+    </div>
+  </section>
+
+  <section id="results" class="sheet hidden">
+    <div class="card results-card">
+      <div class="res-top">
+        <div>
+          <div class="res-label" id="res-label">FINAL</div>
+          <div class="res-score"><span id="res-score">0</span><small>/100</small></div>
+        </div>
+        <div class="rank-stamp" id="res-rank">Sandlot</div>
+      </div>
+      <div class="res-grid" id="res-grid"></div>
+      <div class="res-stats">
+        <div><small>Correct</small><strong id="res-correct"></strong></div>
+        <div><small>Avg time</small><strong id="res-time"></strong></div>
+        <div><small>Streak</small><strong id="res-streak"></strong></div>
+      </div>
+      <p class="res-best" id="res-best"></p>
+      <button id="btn-share" class="primary">SHARE RESULT</button>
+      <div class="res-next">Next inning in <b id="res-countdown"></b></div>
+      <details class="res-detail">
+        <summary>Pitch by pitch</summary>
+        <ol id="res-list"></ol>
+      </details>
+      <button id="btn-again" class="link">Play a practice inning</button>
+    </div>
+  </section>
+
+  <section id="help" class="sheet hidden">
+    <div class="card">
+      <h2>How it works</h2>
+      <p>Each day there's one half-inning. The pitcher throws until three batters are rung up looking. Walks can load the bases, but only strikeouts end the inning.</p>
+      <p><b>The zone</b> runs from 27% to 53.5% of each batter's height, and a pitch is a strike if any part of the ball touches it. After every call you'll see where it crossed.</p>
+      <p><b>Scoring.</b> Up to 10 points a pitch: right call (6), speed (up to 2.5), and a bonus for tough pitches on the edge (up to 1.5).</p>
+      <p><b>Keys:</b> ← / B for ball, → / S for strike, Enter for next.</p>
+      <button class="primary" id="btn-help-close">GOT IT</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

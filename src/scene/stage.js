@@ -1,0 +1,264 @@
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { Park } from './park.js';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT } from './players.js';
+import { ballTexture } from './textures.js';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js';
+
+const CATCH_Z = 0.42;
+
+export class Stage {
+  constructor(canvas) {
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.66;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = (this.scene = new THREE.Scene());
+    scene.fog = new THREE.Fog('#b4b3b4', 230, 1000);
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.08, 6000);
+
+    this.buildSky();
+    this.buildLights();
+    this.park = new Park(scene, renderer);
+    this.pitcher = new Pitcher(scene, this.park.mound);
+    this.batter = new Batter(scene);
+    this.catcher = new Catcher(scene);
+    fielders(scene, this.park.bases);
+    this.buildBall();
+    this.buildOverlay();
+
+    this.camSide = -1; this.camSideTarget = -1;
+    this.clock = 0;
+    this.flight = null;
+    this.listeners = {};
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  on(evt, fn) { this.listeners[evt] = fn; }
+  emit(evt, ...a) { const fn = this.listeners[evt]; if (fn) fn(...a); }
+
+  buildSky() {
+    const sky = new Sky();
+    sky.scale.setScalar(5000);
+    const u = sky.material.uniforms;
+    u.turbidity.value = 7; u.rayleigh.value = 2.9; u.mieCoefficient.value = 0.007; u.mieDirectionalG.value = 0.87;
+    this.sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 17), THREE.MathUtils.degToRad(-62));
+    // sphericalCoords: theta measured from +z toward +x; sun sits behind home plate on the third-base side
+    u.sunPosition.value.copy(this.sun);
+    this.scene.add(sky);
+    // image-based light from the sky
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    const sky2 = new Sky(); sky2.scale.setScalar(5000);
+    for (const k of Object.keys(u)) sky2.material.uniforms[k].value = u[k].value;
+    envScene.add(sky2);
+    this.scene.environment = pm.fromScene(envScene, 0.04).texture;
+    this.scene.environmentIntensity = 0.38;
+  }
+
+  buildLights() {
+    const dir = (this.sunLight = new THREE.DirectionalLight('#ffcf9a', 4.6));
+    dir.position.copy(this.sun).multiplyScalar(90).add(new THREE.Vector3(0, 0, -16));
+    dir.target.position.set(0, 0, -16);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(2048, 2048);
+    const c = dir.shadow.camera; c.left = -40; c.right = 40; c.top = 40; c.bottom = -40; c.near = 1; c.far = 220;
+    dir.shadow.bias = -0.0004; dir.shadow.normalBias = 0.03;
+    this.scene.add(dir, dir.target);
+    this.scene.add(new THREE.HemisphereLight('#b9cde6', '#6b5238', 0.4));
+    // stadium lights are on: a soft cool fill from above the field
+    const fill = new THREE.DirectionalLight('#e8f0ff', 0.25);
+    fill.position.set(10, 60, 40); this.scene.add(fill);
+  }
+
+  buildBall() {
+    const ball = (this.ball = new THREE.Mesh(
+      new THREE.SphereGeometry(BALL_R, 24, 16),
+      new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45, emissive: '#ffffff', emissiveIntensity: 0.12 }),
+    ));
+    ball.castShadow = true;
+    ball.visible = false;
+    this.scene.add(ball);
+    // fading ribbon trail
+    this.trailN = 26;
+    this.trailPts = [];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trailN * 2 * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.trailN * 2 * 4), 4));
+    const idx = [];
+    for (let i = 0; i < this.trailN - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    geo.setIndex(idx);
+    this.trail = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+    this.trail.frustumCulled = false;
+    this.scene.add(this.trail);
+  }
+
+  buildOverlay() {
+    const g = (this.overlay = new THREE.Group());
+    g.visible = false;
+    g.renderOrder = 10;
+    const lineMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthTest: false, fog: false });
+    const fillMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.08, depthTest: false, fog: false });
+    this.zoneFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fillMat);
+    this.zoneLines = [0, 1, 2, 3].map(() => new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lineMat));
+    this.marker = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 0.75, BALL_R * 1.12, 32), new THREE.MeshBasicMaterial({ color: '#46d38a', transparent: true, depthTest: false, fog: false, side: THREE.DoubleSide }));
+    this.markerDot = new THREE.Mesh(new THREE.CircleGeometry(BALL_R * 0.75, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false, fog: false }));
+    this.pathMat = new THREE.MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0.75, depthTest: false, fog: false });
+    this.path = new THREE.Mesh(new THREE.BufferGeometry(), this.pathMat);
+    g.add(this.zoneFill, ...this.zoneLines, this.path, this.markerDot, this.marker);
+    g.traverse((o) => { o.renderOrder = 20; });
+    this.scene.add(g);
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    // keep ~56° horizontal view in landscape, cap vertical FOV in portrait
+    const hfov = THREE.MathUtils.degToRad(74);
+    const vfov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(hfov / 2) / aspect));
+    this.camera.fov = THREE.MathUtils.clamp(vfov, 56, 70);
+    this.camera.updateProjectionMatrix();
+    // aim lower in tall (portrait) views so the plate stays on screen
+    this.lookY = 1.5 - 19.78 * Math.tan(THREE.MathUtils.degToRad(10.4));
+    // turn toward the plate so both the zone (near) and the pitcher (far) stay centered
+    this.yawIn = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(4, 7.5, THREE.MathUtils.clamp((1.4 - aspect) / 0.9, 0, 1)));
+  }
+
+  setMatchup(pitcher, batter) {
+    this.pitcher.setHand(pitcher.hand);
+    this.batter.setBatter(batter);
+    this.camSideTarget = batter.hand === 'R' ? -1 : 1; // ump sets up in the slot on the batter's side
+    this.zone = zoneFor(batter.height);
+  }
+
+  updateBoard(s) { this.park.scoreboard.draw(s); }
+
+  // Kick off a delivery; emits 'cross' when the ball reaches the front of the plate.
+  throwPitch(p) {
+    this.hideReplay();
+    this.pitcher.start();
+    this.batter.start();
+    this.catcher.relax();
+    const r = p.release;
+    const T = p.T;
+    const v0 = {
+      x: (p.x - r.x - 0.5 * p.acc.x * T * T) / T,
+      y: (p.y - r.y - 0.5 * p.acc.y * T * T) / T,
+      z: (0 - r.z) / T,
+    };
+    const tCatch = (CATCH_Z - r.z) / v0.z;
+    const at = (t) => new THREE.Vector3(r.x + v0.x * t + 0.5 * p.acc.x * t * t, r.y + v0.y * t + 0.5 * p.acc.y * t * t, r.z + v0.z * t);
+    this.flight = { p, at, T, tCatch, t: -RELEASE_AT, crossed: false, caught: false, reacting: false };
+    this.trailPts = [];
+  }
+
+  showReplay(p, correct) {
+    const z = this.zone; const o = this.overlay;
+    const w = PLATE_HALF * 2, h = z.top - z.bottom, cy = (z.top + z.bottom) / 2, t = 0.012;
+    this.zoneFill.scale.set(w, h, 1); this.zoneFill.position.set(0, cy, 0);
+    const [top, bot, left, right] = this.zoneLines;
+    top.scale.set(w + t, t, 1); top.position.set(0, z.top, 0);
+    bot.scale.set(w + t, t, 1); bot.position.set(0, z.bottom, 0);
+    left.scale.set(t, h, 1); left.position.set(-PLATE_HALF, cy, 0);
+    right.scale.set(t, h, 1); right.position.set(PLATE_HALF, cy, 0);
+    this.marker.position.set(p.x, p.y, 0.001); this.markerDot.position.set(p.x, p.y, 0.0005);
+    this.marker.material.color.set(correct === null ? '#9aa4ab' : correct ? '#46d38a' : '#ff4d3d');
+    // pitch path
+    const pts = [];
+    for (let i = 0; i <= 40; i++) pts.push(this.flight.at((i / 40) * this.flight.T));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    this.path.geometry.dispose();
+    this.path.geometry = new THREE.TubeGeometry(curve, 60, 0.006, 6, false);
+    o.visible = true;
+    this.replayT = 0;
+  }
+
+  hideReplay() { this.overlay.visible = false; }
+
+  updateTrail() {
+    const pos = this.trail.geometry.attributes.position, col = this.trail.geometry.attributes.color;
+    const cam = this.camera.position;
+    const n = this.trailN;
+    const pts = this.trailPts;
+    const dir = new THREE.Vector3(), side = new THREE.Vector3(), view = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const p = pts[Math.min(i, pts.length - 1)];
+      if (!p) { pos.setXYZ(i * 2, 0, -100, 0); pos.setXYZ(i * 2 + 1, 0, -100, 0); continue; }
+      const q = pts[Math.min(i + 1, pts.length - 1)] || p;
+      dir.subVectors(p, q); if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1);
+      view.subVectors(cam, p);
+      side.crossVectors(dir, view).normalize();
+      const f = 1 - i / (n - 1);
+      const wdt = BALL_R * 0.9 * f;
+      pos.setXYZ(i * 2, p.x + side.x * wdt, p.y + side.y * wdt, p.z + side.z * wdt);
+      pos.setXYZ(i * 2 + 1, p.x - side.x * wdt, p.y - side.y * wdt, p.z - side.z * wdt);
+      const a = 0.3 * f * f;
+      col.setXYZW(i * 2, 1, 0.95, 0.85, a); col.setXYZW(i * 2 + 1, 1, 0.95, 0.85, a);
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
+  }
+
+  update(dt) {
+    this.clock += dt;
+    this.park.update(this.clock);
+    this.pitcher.update(dt);
+    this.batter.update(dt, this.clock);
+    // camera: ump crouched in the slot
+    this.camSide += (this.camSideTarget - this.camSide) * (1 - Math.exp(-4 * dt));
+    const bob = Math.sin(this.clock * 1.3) * 0.006;
+    this.camera.position.set(this.camSide * 0.42, 1.5 + bob, 1.78);
+    const camX = this.camSide * 0.42;
+    this.camera.lookAt(camX - this.camSide * 19.78 * Math.tan(this.yawIn), this.lookY, -18);
+    this.catcher.fig.root.position.x = -this.camSide * 0.1;
+
+    const f = this.flight;
+    if (f) {
+      f.t += dt;
+      if (f.t >= 0 && !f.caught) {
+        const t = Math.min(f.t, f.tCatch);
+        const p = f.at(t);
+        this.ball.visible = true;
+        this.ball.position.copy(p);
+        this.ball.rotation.x -= dt * 60;
+        p.t = this.clock;
+        this.trailPts.unshift(p);
+        while (this.trailPts.length > this.trailN || (this.trailPts.length > 2 && this.clock - this.trailPts[this.trailPts.length - 1].t > 0.09)) this.trailPts.pop();
+        if (!f.reacting && f.t > f.tCatch - 0.24) {
+          f.reacting = true;
+          const c = f.at(f.tCatch);
+          this.catcher.setTarget(new THREE.Vector3(c.x, c.y, CATCH_Z + 0.06), 16);
+        }
+        if (!f.crossed && f.t >= f.T) { f.crossed = true; this.emit('cross', f.p); }
+        if (f.t >= f.tCatch) { f.caught = true; this.emit('catch', f.p); }
+      } else if (f.t < 0) {
+        this.ball.visible = false;
+      }
+      if (f.caught) {
+        this.ball.position.copy(this.catcher.mitt.position).add(new THREE.Vector3(0, 0, -0.04));
+        if (this.trailPts.length) this.trailPts.pop();
+      }
+    }
+    this.catcher.update(dt);
+    this.updateTrail();
+    if (this.overlay.visible) {
+      this.replayT += dt;
+      const pulse = 1 + Math.sin(this.replayT * 6) * 0.08;
+      this.marker.scale.setScalar(pulse);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  endPitch() {
+    this.flight = null;
+    this.ball.visible = false;
+    this.trailPts = [];
+    this.pitcher.reset();
+    this.catcher.relax();
+  }
+}
