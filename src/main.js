@@ -1,7 +1,7 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207e';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207e';
-import { Sound } from './audio.js?v=20261207e';
-import { drawShareCard } from './sharecard.js?v=20261207e';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207f';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207f';
+import { Sound } from './audio.js?v=20261207f';
+import { drawShareCard } from './sharecard.js?v=20261207f';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -33,7 +33,7 @@ async function boot() {
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207e');
+    const { Stage } = await import('./scene/stage.js?v=20261207f');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());

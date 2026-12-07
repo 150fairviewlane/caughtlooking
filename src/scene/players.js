@@ -39,7 +39,7 @@ function gloss(color) {
 // Batting helmet: glossy shell with a back lip, a molded ear flap on the side facing the pitcher, and a short brim.
 function battingHelmet(m) {
   const g = new THREE.Group();
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.124, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.56), m);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.124, 40, 24, 0, Math.PI * 2, 0, Math.PI * 0.52), m);
   shell.scale.set(0.96, 0.98, 1.1); shell.position.y = 0.112; shell.castShadow = true; g.add(shell);
   // flared rim around the back and sides
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.012, 10, 48, Math.PI * 1.3), m);
@@ -200,9 +200,12 @@ export class Figure {
     const mHand = gloves ? mat(gloves, 0.6) : mS;
 
     J.hips = new THREE.Group(); J.hips.position.y = 0.97; this.body.add(J.hips);
-    // pelvis / seat of the pants
-    const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 20), mP); pelvis.scale.set(1.04, 0.74, 0.8); pelvis.position.y = -0.02; pelvis.castShadow = true; J.hips.add(pelvis);
-    for (const gx of [-1, 1]) { const glute = new THREE.Mesh(new THREE.SphereGeometry(0.088, 24, 16), mP); glute.position.set(gx * 0.068, -0.07, -0.045); glute.scale.set(1, 1.05, 0.95); glute.castShadow = true; J.hips.add(glute); }
+    // pelvis / seat of the pants: one rounded shape that sits inside the side profile,
+    // with a gentle seat curve on the back only (nothing bulges out the front or below the crotch)
+    const pelvis = lathe([[0, -0.108], [0.035, -0.104], [0.07, -0.088], [0.11, -0.055], [0.142, -0.018], [0.152, 0.03], [0.15, 0.09], [0, 0.096]], mP, { sx: 1.0, sz: 0.76, seg: 32 });
+    J.hips.add(pelvis);
+    // seat: one soft, slightly lifted curve across the back of the pants that blends into the thighs
+    const seat = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 20), mP); seat.scale.set(1.28, 0.66, 0.8); seat.position.set(0, 0.008, -0.038); seat.castShadow = true; J.hips.add(seat);
     const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.158, 0.045, 24), mat('#1b1b1d', 0.5)); belt.scale.z = 0.8; belt.position.y = 0.07; J.hips.add(belt);
 
     J.torso = new THREE.Group(); J.torso.position.y = 0.06; J.hips.add(J.torso);
@@ -228,21 +231,25 @@ export class Figure {
     J.headG = new THREE.Group(); J.headG.position.y = 0.09; J.neck.add(J.headG);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 24), mS); head.scale.set(0.9, 1.12, 1.0); head.position.y = 0.09; head.castShadow = true; J.headG.add(head);
     const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 18, 12), mS); jaw.scale.set(0.95, 0.75, 1.0); jaw.position.set(0, 0.025, 0.022); J.headG.add(jaw);
-    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.04, 8), mS); nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.085, 0.1); J.headG.add(nose);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.042, 10), mS); nose.rotation.x = Math.PI / 2 + 0.25; nose.position.set(0, 0.07, 0.104); J.headG.add(nose);
+    const mEye = mat('#1a1410', 0.3), mBrow = mat('#1e1812', 0.9);
     for (const sx of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), mS); ear.scale.set(0.5, 1, 0.8); ear.position.set(sx * 0.09, 0.085, -0.005); J.headG.add(ear);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.009, 8, 6), mat('#1a1410', 0.3)); eye.position.set(sx * 0.033, 0.105, 0.088); J.headG.add(eye);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), mS); ear.scale.set(0.45, 1, 0.75); ear.position.set(sx * 0.09, 0.085, -0.008); J.headG.add(ear);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), mEye); eye.scale.set(1.2, 0.8, 0.6); eye.position.set(sx * 0.032, 0.092, 0.095); J.headG.add(eye);
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.022, 4, 8), mBrow); brow.rotation.z = Math.PI / 2 + sx * 0.12; brow.position.set(sx * 0.033, 0.106, 0.095); J.headG.add(brow);
     }
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.103, 20, 12, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.4), mHair); hair.scale.set(0.92, 1.1, 1.02); hair.position.set(0, 0.095, -0.006); J.headG.add(hair);
+    const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, 0.026, 4, 8), mat('#5a2e22', 0.6)); mouth.rotation.z = Math.PI / 2; mouth.position.set(0, 0.036, 0.086); J.headG.add(mouth);
+    // short hair on the back and sides only (the face stays clear), peeking out under the cap or helmet
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.104, 24, 14, Math.PI * 1.08, Math.PI * 0.84, Math.PI * 0.22, Math.PI * 0.42), mHair); hair.scale.set(0.93, 1.1, 1.02); hair.position.set(0, 0.093, -0.006); J.headG.add(hair);
     if (helmet === 'none') {
       // headgear added by the owner (catcher)
     } else if (helmet) {
-      J.headG.add(battingHelmet(mC));
+      const hel = battingHelmet(mC); hel.position.y = 0.012; J.headG.add(hel);
     } else {
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mC); crown.scale.set(0.95, 0.95, 1.05); crown.position.y = 0.12; J.headG.add(crown);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.03, 24, 1, true), mC); band.scale.z = 1.05; band.position.y = 0.11; J.headG.add(band);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, -Math.PI * 0.36, Math.PI * 0.72), mC); brim.scale.set(0.9, 1, 1.25); brim.position.set(0, 0.117, 0.07); brim.rotation.x = 0.12; J.headG.add(brim);
-      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), mC); button.position.y = 0.226; J.headG.add(button);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mC); crown.scale.set(0.95, 0.95, 1.05); crown.position.y = 0.13; J.headG.add(crown);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.03, 24, 1, true), mC); band.scale.z = 1.05; band.position.y = 0.122; J.headG.add(band);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, -Math.PI * 0.36, Math.PI * 0.72), mC); brim.scale.set(0.9, 1, 1.25); brim.position.set(0, 0.112, 0.07); brim.rotation.x = 0.12; J.headG.add(brim);
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), mC); button.position.y = 0.236; J.headG.add(button);
     }
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1; // figure's left is +x

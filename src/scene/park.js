@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   detailTexture, fieldLayoutTexture, FIELD_RECT, brickTexture, stoneTexture, windowTextures,
   glowTexture, cloudTexture, foliageTexture, ScoreboardTexture,
-} from './textures.js?v=20261207e';
+} from './textures.js?v=20261207f';
 
 export const FT = 0.3048;
 const S2 = Math.SQRT1_2;
@@ -79,13 +79,23 @@ function strip(a, ya, b, yb, uScale = 1, vScale = 1) {
   return g;
 }
 
+// Low-poly fan: tapered torso with shoulders and a round head. aHead marks head vertices so each fan
+// gets a skin tone of their own instead of a head tinted the same colour as their shirt.
 function crowdGeometry() {
-  const body = new THREE.BoxGeometry(0.46, 0.62, 0.34); body.translate(0, 0.42, 0);
-  const head = new THREE.BoxGeometry(0.22, 0.24, 0.22); head.translate(0, 0.86, 0.02);
-  const col = (g, c) => { const n = g.attributes.position.count; const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
-  col(body, [1, 1, 1]); col(head, [0.92, 0.78, 0.66]);
-  return mergeGeometries([body, head]);
+  const body = new THREE.CylinderGeometry(0.19, 0.23, 0.6, 6, 1); body.translate(0, 0.4, 0); body.scale(1, 1, 0.75);
+  const shoulders = new THREE.SphereGeometry(0.2, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2); shoulders.scale(1.15, 0.45, 0.85); shoulders.translate(0, 0.7, 0);
+  const head = new THREE.IcosahedronGeometry(0.12, 0); head.scale(0.95, 1.1, 1); head.translate(0, 0.88, 0.02);
+  const parts = [body, shoulders, head].map((g) => (g.index ? g.toNonIndexed() : g));
+  parts.forEach((g, k) => {
+    const n = g.attributes.position.count;
+    const c = new Float32Array(n * 3).fill(1), h = new Float32Array(n).fill(k === 2 ? 1 : 0);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aHead', new THREE.BufferAttribute(h, 1));
+    g.deleteAttribute('uv');
+  });
+  const geo = mergeGeometries(parts); geo.computeVertexNormals();
+  return geo;
 }
+const FAN_SKIN = ['#8d5a3b', '#c58c64', '#e0ac85', '#6b4430', '#b37a55', '#f0c4a0', '#9c6644', '#d9a27c'];
 
 const SHIRTS = ['#f2efe8', '#f2efe8', '#e7542b', '#ff6a1f', '#1d6f72', '#2d4f8a', '#c9312c', '#f1c232', '#3e3e44', '#7d9c4a', '#ffffff', '#dfe7ee', '#b44a7a', '#25262b'];
 
@@ -311,7 +321,9 @@ export class Park {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = { value: 0 };
       this.crowdMats.push(sh);
-      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace(
+      sh.vertexShader = 'uniform float uTime;\nattribute float aHead;\nattribute vec3 aSkin;\n' + sh.vertexShader.replace(
+        '#include <color_vertex>', '#include <color_vertex>\n vColor.xyz = mix(vColor.xyz, aSkin, aHead);',
+      ).replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
          float ph = float(gl_InstanceID) * 1.731;
@@ -321,6 +333,7 @@ export class Park {
     const mesh = new THREE.InstancedMesh(geo, mat, people.length);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color();
     const rand = seeded(seed * 97);
+    const skin = new Float32Array(people.length * 3), sc = new THREE.Color();
     people.forEach(([x, y, z, yaw], i) => {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + Math.PI / 2);
       const k = 0.92 + rand() * 0.16;
@@ -329,7 +342,9 @@ export class Park {
       mesh.setMatrixAt(i, m4);
       c.set(SHIRTS[Math.floor(rand() * SHIRTS.length)]);
       mesh.setColorAt(i, c);
+      sc.set(FAN_SKIN[Math.floor(rand() * FAN_SKIN.length)]); skin.set([sc.r, sc.g, sc.b], i * 3);
     });
+    geo.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
     mesh.frustumCulled = false;
     this.root.add(mesh);
   }
