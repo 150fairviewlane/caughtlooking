@@ -100,17 +100,17 @@ function placeTarget(rng, zone, call) {
   const L = -zone.half - BALL_R, R = zone.half + BALL_R;
   const B = zone.bottom - BALL_R, T = zone.top + BALL_R;
   if (call === 'S') {
-    const band = weighted(rng, [['paint', 38], ['near', 34], ['any', 28]]);
-    if (band === 'any') return { x: range(rng, L + 0.07, R - 0.07), y: range(rng, B + 0.07, T - 0.07) };
-    const d = band === 'paint' ? range(rng, 0.004, 0.028) : range(rng, 0.03, 0.08);
+    const band = weighted(rng, [['paint', 14], ['near', 36], ['any', 50]]);
+    if (band === 'any') return { x: range(rng, L + 0.08, R - 0.08), y: range(rng, B + 0.08, T - 0.08) };
+    const d = band === 'paint' ? range(rng, 0.012, 0.035) : range(rng, 0.035, 0.09);
     const edge = pick(rng, ['L', 'R', 'B', 'T', 'L', 'R']);
     if (edge === 'L') return { x: L + d, y: range(rng, B + d, T - d) };
     if (edge === 'R') return { x: R - d, y: range(rng, B + d, T - d) };
     if (edge === 'B') return { x: range(rng, L + d, R - d), y: B + d };
     return { x: range(rng, L + d, R - d), y: T - d };
   }
-  const band = weighted(rng, [['paint', 40], ['near', 36], ['far', 24]]);
-  const d = band === 'paint' ? range(rng, 0.004, 0.03) : band === 'near' ? range(rng, 0.03, 0.1) : range(rng, 0.1, 0.32);
+  const band = weighted(rng, [['paint', 14], ['near', 40], ['far', 46]]);
+  const d = band === 'paint' ? range(rng, 0.012, 0.035) : band === 'near' ? range(rng, 0.035, 0.12) : range(rng, 0.12, 0.34);
   const edge = pick(rng, ['L', 'R', 'B', 'T', 'L', 'R', 'B']);
   if (edge === 'L') return { x: L - d, y: range(rng, B - 0.04, T + 0.04) };
   if (edge === 'R') return { x: R + d, y: range(rng, B - 0.04, T + 0.04) };
@@ -139,7 +139,9 @@ function makePitch(rng, pitcher, batter, call) {
   const typeKey = weighted(rng, pitcher.arsenal);
   const t = PITCH_TYPES[typeKey];
   const mph = Math.round(range(rng, t.v[0], t.v[1]));
-  const target = placeTarget(rng, zone, call);
+  // some strikes are swings and misses: always a strike, often on a chase pitch out of the zone
+  const swing = call === 'S' && rng() < 0.24;
+  const target = placeTarget(rng, zone, swing && rng() < 0.55 ? 'B' : call);
   const armSign = pitcher.hand === 'R' ? -1 : 1; // RHP throwing arm at -x
   const release = { x: armSign * range(rng, 0.45, 0.62), y: range(rng, 1.68, 1.88), z: -16.6 };
   const dist = -release.z;
@@ -149,7 +151,7 @@ function makePitch(rng, pitcher, batter, call) {
   const acc = { x: (2 * hb) / (T * T), y: -9.81 + (2 * vb) / (T * T) };
   const edge = signedEdge(target.x, target.y, zone);
   return {
-    type: typeKey, typeName: t.name, mph, call, release, T, acc,
+    type: typeKey, typeName: t.name, mph, call, swing, release, T, acc,
     x: target.x, y: target.y,
     edgeIn: edge / IN,
     where: describeLocation(target.x, target.y, zone, batter.hand),

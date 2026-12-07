@@ -38,7 +38,7 @@ async function boot() {
     let last = performance.now();
     const loop = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      stage.update(dt);
+      stage.update(dt * (stage.timeScale ?? 1));
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -114,7 +114,7 @@ function makeCall(call) {
   const st = renderCount();
   const prev = replayState(S.inning, S.idx - 1);
   let wait = 2600;
-  if (st.outs > prev.outs) { banner('RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 3000; }
+  if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2); wait = 3000; }
   else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 3000; }
   show('btn-next');
   S.advanceTimer = setTimeout(nextPitch, wait);
@@ -161,10 +161,11 @@ function showFeedback(p, call, rt, r) {
   const fb = $('feedback');
   fb.className = 'feedback ' + (r.kind === 'none' ? 'none' : r.correct ? 'good' : 'bad');
   $('fb-icon').textContent = r.kind === 'none' ? '…' : r.correct ? '✓' : '✕';
-  $('fb-title').textContent = r.kind === 'none' ? 'TOO SLOW' : r.correct ? (Math.abs(p.edgeIn) < 1 ? 'PAINTED IT' : 'GOOD CALL') : 'MISSED IT';
+  $('fb-title').textContent = r.kind === 'none' ? 'TOO SLOW' : p.swing ? (r.correct ? 'HE SWUNG!' : 'HE SWUNG') : r.correct ? (Math.abs(p.edgeIn) < 1 ? 'PAINTED IT' : 'GOOD CALL') : 'MISSED IT';
   $('fb-pts').textContent = `+${r.pts.toFixed(1)}`;
   const truth = p.call === 'S' ? 'STRIKE' : 'BALL';
-  $('fb-sub').textContent = call ? `You called ${call === 'S' ? 'strike' : 'ball'} · It was ${truth.toLowerCase()}` : `No call · It was ${truth.toLowerCase()}`;
+  const why = p.swing ? ' (swing and miss)' : '';
+  $('fb-sub').textContent = call ? `You called ${call === 'S' ? 'strike' : 'ball'} · It was ${truth.toLowerCase()}${why}` : `No call · It was ${truth.toLowerCase()}${why}`;
   const e = Math.abs(p.edgeIn);
   $('fb-edge').textContent = `${e.toFixed(1)} in`;
   $('fb-edge2').textContent = `${p.edgeIn >= 0 ? 'in' : 'off'} · ${p.where}`;
@@ -212,7 +213,8 @@ function showResults(results) {
     const p = inn.pitches[i];
     const truth = p.call === 'S' ? 'Strike' : 'Ball';
     const yours = r.call ? (r.call === 'S' ? 'strike' : 'ball') : 'no call';
-    return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
+    const where = p.swing ? 'swinging' : `${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}`;
+    return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${where}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
   }).join('');
   $('btn-share').onclick = () => share(sum, results);
   tickCountdown();

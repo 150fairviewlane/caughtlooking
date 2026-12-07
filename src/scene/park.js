@@ -9,8 +9,8 @@ export const FT = 0.3048;
 const S2 = Math.SQRT1_2;
 
 // Atlanta-style outfield: straight, angled wall segments. [angle from center (deg, - = left field), distance (ft)]
-const WALL = [[-45, 335], [-30, 375], [-17, 385], [-6, 402], [0, 400], [12, 385], [20, 375], [33, 352], [45, 325]];
-const WALL_H = [6, 8, 8, 8, 8, 8, 16, 16]; // feet; low wall in the left-field corner, tall brick in right
+const WALL = [[-45, 335], [-32, 372], [-20, 385], [-8, 402], [0, 400], [8, 402], [20, 375], [32, 350], [45, 325]];
+const WALL_H = [6, 8.7, 8.7, 8.7, 8.7, 8.7, 16, 16]; // feet; low wall in the left-field corner, tall brick in right
 
 export function wallFt(d) {
   let i = WALL.findIndex(([dd]) => dd > d) - 1;
@@ -106,7 +106,8 @@ export class Park {
     this.outfieldWall();
     this.foulPoles();
     this.bowl();
-    this.leftFieldSeats();
+    this.rightCenterSeats();
+    this.tower();
     this.batterEye();
     this.treehouse();
     this.rightFieldHall();
@@ -126,7 +127,7 @@ export class Park {
       cap: new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.6 }),
       steel: new THREE.MeshStandardMaterial({ color: '#2a3236', roughness: 0.45, metalness: 0.6 }),
       steelLight: new THREE.MeshStandardMaterial({ color: '#8e9aa0', roughness: 0.4, metalness: 0.7 }),
-      seat: new THREE.MeshStandardMaterial({ color: '#2c6f73', roughness: 0.7 }),
+      seat: new THREE.MeshStandardMaterial({ color: '#1f5a3a', roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.95 }),
       chalk: new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       wood: new THREE.MeshStandardMaterial({ color: '#8a5a36', roughness: 0.85 }),
@@ -282,6 +283,7 @@ export class Park {
     for (const m of [rake, fascia, back]) { m.material.side = THREE.DoubleSide; this.root.add(m); }
     this.addCrowd(people, seed);
     if (canopy) {
+      if (canopy.range) { path = path.slice(canopy.range[0], canopy.range[1] + 1); n.splice(0, n.length, ...n.slice(canopy.range[0], canopy.range[1] + 1)); }
       const inner = offset(path, n, canopy.inset), outer = offset(path, n, canopy.inset + canopy.depth);
       const roof = new THREE.Mesh(strip(inner, canopy.h, outer, canopy.h + canopy.lift), this.m.steel);
       roof.material.side = THREE.DoubleSide;
@@ -346,48 +348,56 @@ export class Park {
   }
 
   bowl() {
-    // behind-home arc + both foul lines, ordered LF pole -> home -> RF pole so the left normal faces away from the field
-    const off = 17;
+    // One grandstand: wraps around the left-field foul pole into the left-field corner, behind home, out to the right-field pole.
+    // Ordered so the path's left side faces away from the field.
     const path = [];
-    const far = 112;
-    path.push([-far * S2 - off * S2, -far * S2 + off * S2]);
-    for (let a = 135; a >= 45; a -= 7.5) {
-      const r = THREE.MathUtils.degToRad(a);
-      path.push([Math.cos(r) * off, Math.sin(r) * off]);
-    }
-    path.push([far * S2 + off * S2, -far * S2 + off * S2]);
-    // fix ordering: start at LF pole side
+    for (let d = -24; d >= -44; d -= 4) path.push(polar(d, wallFt(d) + 10));
+    const off = (s) => THREE.MathUtils.lerp(17, 6, THREE.MathUtils.clamp((s - 20) / 82, 0, 1));
+    for (let s = 104; s >= 20; s -= 6) path.push([-s * S2 - off(s) * S2, -s * S2 + off(s) * S2]);
+    for (let a = 135; a >= 45; a -= 7.5) { const r = THREE.MathUtils.degToRad(a); path.push([Math.cos(r) * 17, Math.sin(r) * 17]); }
+    for (let s = 20; s <= 98; s += 6) path.push([s * S2 + off(s) * S2, -s * S2 + off(s) * S2]);
+    const i0 = path.findIndex(([x, z]) => z > -62 && x < 0), i1 = path.length - 1 - [...path].reverse().findIndex(([x, z]) => z > -62 && x > 0);
     this.tieredStand(path, [
-      { inset: 0, depth: 16, h0: 1.4, rise: 8, fascia: 1.4 },
-      { inset: 11, depth: 9, h0: 13.5, rise: 5.5 },
-      { inset: 17, depth: 17, h0: 22, rise: 13 },
-    ], { canopy: { inset: 19, depth: 26, h: 41, lift: 4 }, seed: 3 });
-    // foul-territory walls from the foul poles to the stands
-    for (const sx of [-1, 1]) {
-      const a = polar(sx * 45, 335 - (sx > 0 ? 10 : 0));
-      const b = [sx * (far * S2 + off * S2), -far * S2 + off * S2];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const g = new THREE.BoxGeometry(len, 2.4, 0.5);
-      const m = new THREE.Mesh(g, this.m.pad);
-      m.position.set((a[0] + b[0]) / 2, 1.2, (a[1] + b[1]) / 2);
-      m.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
-      this.root.add(m);
+      { inset: 0, depth: 15, h0: 1.5, rise: 7.5, fascia: 1.5 },
+      { inset: 10, depth: 10, h0: 13.5, rise: 6 },
+      { inset: 16, depth: 17, h0: 22, rise: 12.5 },
+    ], { canopy: { inset: 18, depth: 24, h: 40, lift: 4, range: [i0, i1] }, seed: 3 });
+  }
+
+  rightCenterSeats() {
+    const path = [];
+    for (let d = 20; d >= 9; d -= 2.75) path.push(polar(d, wallFt(d) + 6));
+    path.reverse();
+    // ordered center -> right so the left normal points away from the field
+    this.tieredStand(path.reverse(), [{ inset: 0, depth: 13, h0: 3.0, rise: 7, fascia: 3 }], { seed: 29, crowd: 0.82 });
+  }
+
+  tower() {
+    // tall glass office tower just to the right of center field, beyond the park
+    const [x, z] = polar(17, 760);
+    const { map, em } = windowTextures();
+    const glass = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.55, color: '#9db7cf' });
+    const g = new THREE.BoxGeometry(34, 92, 26);
+    const uv = g.attributes.uv;
+    for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const k = f * 4 + v; uv.setXY(k, uv.getX(k) * (f < 2 ? 26 : 34) / 20, uv.getY(k) * 92 / 22); }
+    const t = new THREE.Mesh(g, glass); t.position.set(x, 46, z); t.rotation.y = -THREE.MathUtils.degToRad(17); this.root.add(t);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(36, 3, 28), this.m.steelLight); crown.position.set(x, 93.5, z); crown.rotation.y = t.rotation.y; this.root.add(crown);
+    // mid-rise mixed-use blocks hugging the outfield (shops & apartments beyond the walls)
+    const rand = seeded(5);
+    for (const [d, f, w, h] of [[-36, 560, 40, 26], [-24, 600, 46, 32], [-12, 640, 36, 22], [28, 600, 44, 28], [40, 520, 36, 24], [52, 470, 30, 20]]) {
+      const [bx, bz] = polar(d, f);
+      const bg = new THREE.BoxGeometry(w, h, 22);
+      const u2 = bg.attributes.uv;
+      for (let f2 = 0; f2 < 6; f2++) for (let v = 0; v < 4; v++) { const k = f2 * 4 + v; if (f2 === 2 || f2 === 3) u2.setXY(k, 0.01, 0.01); else u2.setXY(k, u2.getX(k) * (f2 < 2 ? 22 : w) / 28, u2.getY(k) * h / 24); }
+      const b = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.8, roughness: 0.7, color: rand() < 0.5 ? '#d9c6b0' : '#b9a594' }));
+      b.position.set(bx, h / 2, bz); b.rotation.y = -THREE.MathUtils.degToRad(d); this.root.add(b);
     }
   }
 
-  leftFieldSeats() {
-    const path = [];
-    for (let d = -24; d >= -44; d -= 4) {
-      path.push(polar(d, wallFt(d) + 3));
-    }
-    this.tieredStand(path, [
-      { inset: 0, depth: 14, h0: 2.2, rise: 7.5, fascia: 2.2 },
-      { inset: 12, depth: 11, h0: 12, rise: 7 },
-    ], { seed: 5, crowd: 0.8 });
-  }
+
 
   batterEye() {
-    const a = polar(-8, 404), b = polar(7, 404);
+    const a = polar(-7, 408), b = polar(6, 408);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const g = new THREE.BoxGeometry(len, 1, 9);
     // sloped planted hill
@@ -406,7 +416,7 @@ export class Park {
   }
 
   treehouse() {
-    const [x, z] = polar(-13, 432);
+    const [x, z] = polar(-14, 432);
     const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = THREE.MathUtils.degToRad(13);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(18, 0.6, 9), this.m.wood); deck.position.y = 9; grp.add(deck);
     const roof = new THREE.Mesh(new THREE.BoxGeometry(19, 0.4, 10), this.m.steel); roof.position.y = 13.4; grp.add(roof);
@@ -442,6 +452,14 @@ export class Park {
   }
 
   rightFieldHall() {
+    // field-level windows cut into the tall right-field brick wall (seats below the restaurant)
+    const win = [];
+    for (let d = 22; d <= 44; d += 1) win.push(polar(d, wallFt(d) - 0.3));
+    const glassMat = new THREE.MeshStandardMaterial({ color: '#1c2a33', roughness: 0.12, metalness: 0.5, emissive: '#ffb878', emissiveIntensity: 0.22, side: THREE.DoubleSide });
+    this.root.add(new THREE.Mesh(strip(win, 0.7, win, 3.4), glassMat));
+    const mull = [];
+    for (const [x, z] of resample(win, 2.4)) { const m = new THREE.BoxGeometry(0.16, 2.8, 0.16); m.translate(x, 2.05, z); mull.push(m); }
+    this.root.add(new THREE.Mesh(mergeGeometries(mull), this.m.steel));
     // three-level brick hall behind the tall right-field wall
     const pts = [];
     for (let d = 21; d <= 45; d += 2) pts.push(polar(d, wallFt(d) + 1.5));
@@ -482,13 +500,14 @@ export class Park {
   }
 
   scoreboardBuild() {
+    // big video board centered over the batter's eye
     this.scoreboard = new ScoreboardTexture();
-    const [x, z] = polar(17, 470);
+    const [x, z] = polar(0, 470);
     const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.lookAt(0, 0, 0);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(34, 16), new THREE.MeshBasicMaterial({ map: this.scoreboard.texture, toneMapped: false }));
-    face.position.y = 31; grp.add(face);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(36, 18, 1.2), this.m.steel); frame.position.set(0, 31, -0.7); grp.add(frame);
-    for (const px of [-12, 12]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, 23, 1.4), this.m.steel); leg.position.set(px, 11.5, -1); grp.add(leg); }
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(40, 18.75), new THREE.MeshBasicMaterial({ map: this.scoreboard.texture, toneMapped: false }));
+    face.position.y = 33; grp.add(face);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(42.5, 21, 2), this.m.steel); frame.position.set(0, 33, -1.1); grp.add(frame);
+    for (const px of [-14, 14]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 24, 1.6), this.m.steel); leg.position.set(px, 12, -1.6); grp.add(leg); }
     this.root.add(grp);
   }
 

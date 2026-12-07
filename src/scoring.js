@@ -9,7 +9,7 @@ export function scorePitch(pitch, call, rt) {
   const correct = call === pitch.call;
   if (!correct) return { pts: 0, correct, kind: 'miss' };
   const speed = clamp(1 - (rt - 0.35) / 1.15, 0, 1);          // 0.35s => full, 1.5s => none
-  const diff = clamp(1 - (Math.abs(pitch.edgeIn) - 0.5) / 3.5, 0, 1); // within 0.5in => full
+  const diff = pitch.swing ? 0.6 : clamp(1 - (Math.abs(pitch.edgeIn) - 0.5) / 3.5, 0, 1); // within 0.5in => full
   const pts = 6 + 2.5 * speed + 1.5 * diff;
   return { pts, correct, kind: rt <= PAR ? 'fast' : 'slow' };
 }
@@ -38,7 +38,7 @@ export function summarize(inning, results) {
   const avgRt = timed.length ? timed.reduce((s, r) => s + r.rt, 0) / timed.length : null;
   let best = null;
   results.forEach((r, i) => {
-    if (!r.correct) return;
+    if (!r.correct || inning.pitches[i].swing) return;
     const e = Math.abs(inning.pitches[i].edgeIn);
     if (!best || e < best.edge) best = { i, edge: e };
   });

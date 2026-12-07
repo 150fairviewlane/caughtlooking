@@ -77,8 +77,8 @@ export class Stage {
 
   buildBall() {
     const ball = (this.ball = new THREE.Mesh(
-      new THREE.SphereGeometry(BALL_R, 24, 16),
-      new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45, emissive: '#ffffff', emissiveIntensity: 0.12 }),
+      new THREE.SphereGeometry(BALL_R * 1.25, 24, 16),
+      new THREE.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45, emissive: '#ffffff', emissiveIntensity: 0.3 }),
     ));
     ball.castShadow = true;
     ball.visible = false;
@@ -143,7 +143,7 @@ export class Stage {
   throwPitch(p) {
     this.hideReplay();
     this.pitcher.start();
-    this.batter.start();
+    this.batter.start(p.swing ? RELEASE_AT + p.T - 0.03 : null);
     this.catcher.relax();
     const r = p.release;
     const T = p.T;
@@ -195,10 +195,10 @@ export class Stage {
       view.subVectors(cam, p);
       side.crossVectors(dir, view).normalize();
       const f = 1 - i / (n - 1);
-      const wdt = BALL_R * 0.9 * f;
+      const wdt = BALL_R * 1.1 * f;
       pos.setXYZ(i * 2, p.x + side.x * wdt, p.y + side.y * wdt, p.z + side.z * wdt);
       pos.setXYZ(i * 2 + 1, p.x - side.x * wdt, p.y - side.y * wdt, p.z - side.z * wdt);
-      const a = 0.3 * f * f;
+      const a = 0.5 * f * f;
       col.setXYZW(i * 2, 1, 0.95, 0.85, a); col.setXYZW(i * 2 + 1, 1, 0.95, 0.85, a);
     }
     pos.needsUpdate = true; col.needsUpdate = true;
@@ -216,6 +216,7 @@ export class Stage {
     const camX = this.camSide * 0.42;
     this.camera.lookAt(camX - this.camSide * 19.78 * Math.tan(this.yawIn), this.lookY, -18);
     this.catcher.fig.root.position.x = -this.camSide * 0.1;
+    if (this.debugCam) { this.camera.position.set(...this.debugCam[0]); this.camera.lookAt(...this.debugCam[1]); }
 
     const f = this.flight;
     if (f) {
