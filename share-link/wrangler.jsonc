@@ -1,0 +1,9 @@
+// Cloudflare deploy settings for the share-link Worker (see SETUP.md).
+// No namespace id on purpose: on the first deploy Cloudflare creates the CARDS storage box itself.
+{
+  "name": "caughtlooking-share",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "kv_namespaces": [{ "binding": "CARDS" }]
+}

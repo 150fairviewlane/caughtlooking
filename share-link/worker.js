@@ -1,6 +1,6 @@
 // Caught Looking share links (Cloudflare Worker, free plan). See share-link/SETUP.md.
-// Paste this whole file into the Worker editor in the Cloudflare dashboard.
-// It needs one KV namespace bound as CARDS.
+// Cloudflare deploys it straight from GitHub (wrangler.jsonc in this folder).
+// It needs one KV namespace bound as CARDS (created automatically on first deploy).
 //
 //   POST /card?t=<title>   body = the card preview JPEG   -> { id, url }
 //   GET  /s/<id>           page whose link preview is the card; people who tap it go to the game

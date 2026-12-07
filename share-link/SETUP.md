@@ -2,30 +2,32 @@
 
 When this is on, SHARE sends a link instead of a loose picture. In iMessage, X and most apps the link shows up as your score card picture, and tapping it opens CaughtLookingGame.com.
 
-It runs on **Cloudflare Workers**, which is free for this (up to about 1,000 shares a day; past that, SHARE quietly falls back to sending just the picture). No credit card needed. Everything below works on an iPad in Safari.
+It runs on **Cloudflare Workers**, free for this (up to about 1,000 shares a day; past that, SHARE quietly falls back to sending just the picture). Cloudflare pulls the code straight from GitHub, so there's **no code to copy or paste**. Works on an iPad in Safari.
 
-## 1. Make a free Cloudflare account
-1. Go to **dash.cloudflare.com/sign-up** and sign up (email + password).
-2. Confirm your email.
+If your login shows two Cloudflare accounts, either one is fine. Just do every step in the same one.
 
-## 2. Make a storage box for the cards
-1. In the left menu open **Storage & databases → Workers KV** (on a narrow screen, tap the ☰ menu first).
-2. Tap **Create instance** (or **Create a namespace**).
-3. Name it `caughtlooking-cards` and tap **Create**.
+## 1. Open the Worker
+1. Go to **dash.cloudflare.com** and sign in.
+2. In the menu (☰ on a narrow screen) open **Compute → Workers & Pages**.
+3. Tap your **caughtlooking-share** Worker (the Hello World one).
+   - Don't have it? Tap **Create** → **Import a repository** instead, then jump to step 2.3 below. Name it `caughtlooking-share`.
 
-## 3. Create the Worker
-1. In the left menu open **Compute → Workers & Pages**.
-2. Tap **Create** → **Start with Hello World!** (or **Create Worker**).
-3. Name it `caughtlooking-share` and tap **Deploy**.
-4. Tap **Edit code**.
-5. Open `share-link/worker.js` in the GitHub repo, tap **Raw**, select all, copy.
-6. In the Cloudflare editor, select all the sample code, paste over it, and tap **Deploy**.
+## 2. Connect it to GitHub
+1. Open the Worker's **Settings** tab and find **Build** (it may say **Git repository → Connect**).
+2. Tap **Connect**, pick **GitHub**, and approve access when GitHub asks (let it see the `caughtlooking` repository).
+3. Fill in:
+   - Repository: **150fairviewlane/caughtlooking**
+   - Branch: **main**
+   - **Root directory** / **Path**: `share-link`  ← the important one (it may be under "Advanced settings")
+   - Build command: leave empty
+   - Deploy command: `npx wrangler deploy` (usually already filled in)
+4. Tap **Connect** / **Save and Deploy**.
 
-## 4. Connect the storage box to the Worker
-1. Go back to the Worker's page and open **Bindings** (or **Settings → Bindings**).
-2. Tap **Add binding** → **KV namespace**.
-3. Variable name: `CARDS` (all capitals). Namespace: `caughtlooking-cards`.
-4. Tap **Add binding** / **Deploy**.
+## 3. Wait for the first deploy
+1. Open the **Deployments** tab (or **Builds**). In a minute or two the build should show **Success**.
+2. That first deploy also creates the card storage box by itself. If you made a `caughtlooking-cards` storage box earlier, it's not used, and you can leave it or delete it.
 
-## 5. Send Claude the Worker's address
-On the Worker's page you'll see an address like `https://caughtlooking-share.yourname.workers.dev`. Copy it and paste it into the Claude thread. It's safe to share. Claude will put it in `src/config.js`, and then SHARE starts sending links.
+## 4. Send Claude the Worker's address
+On the Worker's page find the address like `https://caughtlooking-share.yourname.workers.dev` (under **Domains & Routes** or at the top). Copy it and paste it into the Claude thread. It's safe to share. Claude puts it in `src/config.js`, and then SHARE starts sending links.
+
+If the build says **Failed**, take a screenshot of the build log and paste it into the thread.
