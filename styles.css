@@ -141,3 +141,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
   .count-wrap { top: 50px; }
   .feedback { top: calc(8px + var(--safe-t)); }
 }
+
+.toggle { display: block; margin: 12px auto 0; background: var(--paper2); color: var(--ink); font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; min-height: 40px; }
+.toggle[aria-pressed="true"] { background: var(--teal); color: var(--paper); }
+#help .toggle { margin: 6px 0 16px; }

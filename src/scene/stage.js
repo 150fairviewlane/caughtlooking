@@ -5,7 +5,7 @@ import { Pitcher, Batter, Catcher, fielders, RELEASE_AT } from './players.js';
 import { ballTexture } from './textures.js';
 import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js';
 
-const CATCH_Z = 0.42;
+const CATCH_Z = 0.3;
 
 export class Stage {
   constructor(canvas) {
@@ -29,6 +29,7 @@ export class Stage {
     fielders(scene, this.park.bases);
     this.buildBall();
     this.buildOverlay();
+    this.buildGuide();
 
     this.camSide = -1; this.camSideTarget = -1;
     this.clock = 0;
@@ -122,6 +123,29 @@ export class Stage {
     this.scene.add(g);
   }
 
+  // optional faint zone outline shown during pitches (helper mode)
+  buildGuide() {
+    const m = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthTest: false, fog: false });
+    this.guide = new THREE.Group();
+    this.guideLines = [0, 1, 2, 3].map(() => { const l = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); l.renderOrder = 15; this.guide.add(l); return l; });
+    this.guide.visible = false;
+    this.guideOn = false;
+    this.scene.add(this.guide);
+  }
+
+  setGuide(on) { this.guideOn = on; this.layoutGuide(); }
+
+  layoutGuide() {
+    if (!this.zone) { this.guide.visible = false; return; }
+    const z = this.zone, w = PLATE_HALF * 2, h = z.top - z.bottom, cy = (z.top + z.bottom) / 2, t = 0.008;
+    const [top, bot, left, right] = this.guideLines;
+    top.scale.set(w, t, 1); top.position.set(0, z.top, 0);
+    bot.scale.set(w, t * 1.6, 1); bot.position.set(0, z.bottom, 0);
+    left.scale.set(t, h, 1); left.position.set(-PLATE_HALF, cy, 0);
+    right.scale.set(t, h, 1); right.position.set(PLATE_HALF, cy, 0);
+    this.guide.visible = this.guideOn;
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
@@ -143,6 +167,7 @@ export class Stage {
     this.batter.setBatter(batter);
     this.camSideTarget = batter.hand === 'R' ? -1 : 1; // ump sets up in the slot on the batter's side
     this.zone = zoneFor(batter.height);
+    this.layoutGuide();
   }
 
   updateBoard(s) { this.park.scoreboard.draw(s); }
@@ -224,6 +249,7 @@ export class Stage {
     const camX = this.camSide * 0.5;
     this.camera.lookAt(camX - this.camSide * 19.78 * Math.tan(this.yawIn), this.lookY, -18);
     this.catcher.fig.root.position.x = -this.camSide * 0.16;
+    this.catcher.home.x = -this.camSide * 0.06;
     if (this.debugCam) { this.camera.position.set(...this.debugCam[0]); this.camera.lookAt(...this.debugCam[1]); }
 
     const f = this.flight;
@@ -243,10 +269,10 @@ export class Stage {
         p.t = this.clock;
         this.trailPts.unshift(p);
         while (this.trailPts.length > this.trailN || (this.trailPts.length > 2 && this.clock - this.trailPts[this.trailPts.length - 1].t > 0.09)) this.trailPts.pop();
-        if (!f.reacting && f.t > f.tCatch - 0.24) {
+        if (!f.reacting && f.t > f.tCatch - 0.17) {
           f.reacting = true;
           const c = f.at(f.tCatch);
-          this.catcher.setTarget(new THREE.Vector3(c.x, c.y, CATCH_Z + 0.06), 16);
+          this.catcher.setTarget(new THREE.Vector3(c.x, c.y, CATCH_Z + 0.06), 22);
         }
         if (!f.crossed && f.t >= f.T) { f.crossed = true; this.emit('cross', f.p); }
         if (f.t >= f.tCatch) { f.caught = true; this.emit('catch', f.p); }

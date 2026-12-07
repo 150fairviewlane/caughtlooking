@@ -106,16 +106,17 @@ function placeTarget(rng, zone, call) {
     const edge = pick(rng, ['L', 'R', 'B', 'T', 'L', 'R']);
     if (edge === 'L') return { x: L + d, y: range(rng, B + d, T - d) };
     if (edge === 'R') return { x: R - d, y: range(rng, B + d, T - d) };
-    if (edge === 'B') return { x: range(rng, L + d, R - d), y: B + d };
+    if (edge === 'B') return { x: range(rng, L + d, R - d), y: B + Math.max(d, 0.05) };
     return { x: range(rng, L + d, R - d), y: T - d };
   }
-  const band = weighted(rng, [['paint', 14], ['near', 40], ['far', 46]]);
-  const d = band === 'paint' ? range(rng, 0.012, 0.035) : band === 'near' ? range(rng, 0.035, 0.12) : range(rng, 0.12, 0.34);
+  const band = weighted(rng, [['paint', 16], ['near', 48], ['far', 36]]);
+  const d = band === 'paint' ? range(rng, 0.012, 0.035) : band === 'near' ? range(rng, 0.035, 0.11) : range(rng, 0.11, 0.165);
   const edge = pick(rng, ['L', 'R', 'B', 'T', 'L', 'R', 'B']);
-  if (edge === 'L') return { x: L - d, y: range(rng, B - 0.04, T + 0.04) };
-  if (edge === 'R') return { x: R + d, y: range(rng, B - 0.04, T + 0.04) };
-  if (edge === 'B') return { x: range(rng, L - 0.04, R + 0.04), y: Math.max(0.15, B - Math.max(d, 0.065)) };
-  return { x: range(rng, L - 0.04, R + 0.04), y: T + d };
+  if (edge === 'L') return { x: L - d, y: range(rng, B + 0.02, T - 0.02) };
+  if (edge === 'R') return { x: R + d, y: range(rng, B + 0.02, T - 0.02) };
+  // low balls: clearly below the knees (3.5in to 7in)
+  if (edge === 'B') return { x: range(rng, L + 0.02, R - 0.02), y: Math.max(0.2, B - range(rng, 0.09, 0.18)) };
+  return { x: range(rng, L + 0.02, R - 0.02), y: T + Math.min(d, 0.2) };
 }
 
 function plateAppearance(rng, outcome) {

@@ -332,8 +332,7 @@ function leatherTexture() {
   for (const x of [150, 230, 310]) { g.beginPath(); g.moveTo(x, 60); g.quadraticCurveTo(x + 10, 250, x - 10, 440); g.stroke(); }
   // stitching
   g.strokeStyle = 'rgba(235,215,180,0.7)'; g.lineWidth = 2; g.setLineDash([7, 7]);
-  g.beginPath(); g.arc(256, 256, 225, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.arc(256, 256, 190, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.ellipse(250, 270, 205, 190, 0, 0, Math.PI * 2); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -347,23 +346,44 @@ function laceTexture() {
 }
 
 export function catchersMitt() {
+  // Back of a left-handed catcher's mitt as seen by the ump: rounded, wider than tall,
+  // with the thumb lobe on the right and the wrist opening at the bottom.
   const g = new THREE.Group();
-  const leather = new THREE.MeshStandardMaterial({ map: leatherTexture(), roughness: 0.48, metalness: 0.02 });
-  const palm = new THREE.MeshStandardMaterial({ color: '#a8642f', roughness: 0.55 });
-  // back of the mitt (faces the ump/camera, +z) — a thick rounded pillow
-  const back = new THREE.Mesh(new THREE.SphereGeometry(0.16, 32, 20, 0, Math.PI * 2, 0, Math.PI / 2), leather);
-  back.rotation.x = Math.PI / 2; back.scale.set(1.0, 0.55, 1.12); back.position.z = 0.0;
-  // pocket (concave front, toward the pitcher)
-  const pocket = new THREE.Mesh(new THREE.SphereGeometry(0.15, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), palm);
-  pocket.rotation.x = Math.PI / 2; pocket.scale.set(1, 0.35, 1.08); pocket.position.z = -0.012;
-  pocket.material.side = THREE.BackSide;
-  // thick laced rim
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.03, 12, 40), new THREE.MeshStandardMaterial({ map: laceTexture(), roughness: 0.5 }));
-  rim.scale.set(1, 1.12, 1);
-  // thumb lobe & wrist strap
-  const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 12), leather); thumb.scale.set(0.8, 1.5, 0.9); thumb.position.set(0.15, -0.09, 0.01); thumb.rotation.z = 0.5;
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.03), new THREE.MeshStandardMaterial({ color: '#2a1408', roughness: 0.6 })); strap.position.set(0.02, -0.17, 0.05);
-  g.add(back, pocket, rim, thumb, strap);
+  const leather = new THREE.MeshStandardMaterial({ map: leatherTexture(), roughness: 0.46, metalness: 0.02 });
+  const outline = [
+    [-0.02, -0.175], [-0.1, -0.165], [-0.15, -0.1], [-0.168, -0.01], [-0.155, 0.075], [-0.11, 0.135], [-0.035, 0.162],
+    [0.045, 0.158], [0.11, 0.12], [0.145, 0.055], [0.15, -0.015], [0.175, -0.06], [0.19, -0.115], [0.165, -0.16],
+    [0.11, -0.178], [0.05, -0.17],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const shape = new THREE.Shape();
+  shape.moveTo(outline[0].x, outline[0].y);
+  shape.splineThru([...outline.slice(1), outline[0]]);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.028, bevelSegments: 6, curveSegments: 40 });
+  // map leather texture across the mitt's face
+  const uv = geo.attributes.uv;
+  for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 0.4 + 0.5, uv.getY(k) / 0.4 + 0.5);
+  geo.computeVertexNormals();
+  // puff the back so it bulges toward the ump like a padded mitt
+  const pos = geo.attributes.position;
+  for (let k = 0; k < pos.count; k++) {
+    const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
+    if (z > 0.03) pos.setZ(k, z + 0.035 * Math.max(0, 1 - (x * x + y * y) / 0.03));
+  }
+  geo.computeVertexNormals();
+  const body = new THREE.Mesh(geo, leather);
+  body.position.z = -0.04;
+  g.add(body);
+  // rim lacing and the thumb seam
+  const laceMat = new THREE.MeshStandardMaterial({ map: laceTexture(), roughness: 0.5 });
+  const rimPts = shape.getSpacedPoints(80).map((p) => new THREE.Vector3(p.x * 1.02, p.y * 1.02, 0.0));
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), 120, 0.011, 6, true), laceMat));
+  const seam = new THREE.CatmullRomCurve3([V(0.12, -0.17, 0.045), V(0.11, -0.09, 0.07), V(0.125, -0.01, 0.06), V(0.14, 0.04, 0.04)]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(seam, 30, 0.008, 6, false), laceMat));
+  // wrist strap across the opening
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 0.03), new THREE.MeshStandardMaterial({ color: '#2a1408', roughness: 0.55 }));
+  strap.position.set(0.0, -0.135, 0.07); strap.rotation.z = -0.08; g.add(strap);
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9a27a', metalness: 0.4, roughness: 0.4 }));
+  pad.position.set(-0.06, -0.133, 0.088); g.add(pad);
   g.traverse((o) => { o.castShadow = true; });
   return g;
 }
@@ -373,10 +393,10 @@ export class Catcher {
   constructor(scene) {
     this.scene = scene;
     this.fig = new Figure({ jersey: '#26292f', pants: '#f4f1e8', trim: '#1d6f72', sleeve: '#26292f', sock: '#1d6f72', skin: SKIN[0], cap: '#1d2226', helmet: true, scale: 1.0, number: 8 });
-    this.fig.root.position.set(0, 0, 0.86);
+    this.fig.root.position.set(0, 0, 0.98);
     this.fig.root.rotation.y = Math.PI;
     scene.add(this.fig.root);
-    this.crouch = { hips: [0.2, 0, 0], torso: [0.5, 0, 0], neck: [-0.4, 0, 0], hipL: [-1.55, 0.25, 0.5], knL: [2.3, 0, 0], hipR: [-1.55, -0.25, -0.5], knR: [2.3, 0, 0], shR: [-0.3, 0, 0.5], elR: [-1.6, 0, 0], root: [0, -0.74, 0] };
+    this.crouch = { hips: [0.2, 0, 0], torso: [0.42, 0, 0], neck: [-0.4, 0, 0], hipL: [-1.55, 0.25, 0.5], knL: [2.3, 0, 0], hipR: [-1.55, -0.25, -0.5], knR: [2.3, 0, 0], shR: [-0.3, 0, 0.5], elR: [-1.6, 0, 0], root: [0, -0.74, 0] };
     this.fig.apply(this.crouch);
     // gear
     const gear = mat('#1d6f72', 0.4), dark = mat('#1a1d21', 0.35, { metalness: 0.2 });
@@ -391,8 +411,9 @@ export class Catcher {
       const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10), gear); guard.position.set(0, -0.2, 0.04); J[k].add(guard);
     }
     this.mitt = catchersMitt();
+    this.mitt.scale.setScalar(0.86);
     scene.add(this.mitt);
-    this.home = new THREE.Vector3(0.02, 0.72, 0.48);
+    this.home = new THREE.Vector3(0.04, 0.4, 0.36); // low and out of the ump's sightline until the pitch arrives
     this.mitt.position.copy(this.home);
     this.target = this.home.clone();
     this.local = new THREE.Vector3();
@@ -401,7 +422,15 @@ export class Catcher {
   relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; }
   update(dt) {
     const k = 1 - Math.exp(-(this.speed || 6) * dt);
+    const before = this.mitt.position.clone();
     this.mitt.position.lerp(this.target, k);
+    // keep the mitt out in front of the mask: push it forward while it travels, and never inside the head
+    const travel = before.distanceTo(this.target);
+    this.mitt.position.z = Math.min(this.mitt.position.z, this.target.z - Math.min(0.12, travel * 0.35));
+    const head = new THREE.Vector3(); this.fig.j.headG.getWorldPosition(head); head.y += 0.1;
+    const dx = this.mitt.position.x - head.x, dy = this.mitt.position.y - head.y, dz = this.mitt.position.z - head.z;
+    const dist = Math.hypot(dx, dy, dz), minD = 0.3;
+    if (dist < minD) this.mitt.position.z = head.z - Math.sqrt(Math.max(0, minD * minD - dx * dx - dy * dy));
     this.mitt.lookAt(this.mitt.position.x, this.mitt.position.y, this.mitt.position.z + 1);
     // low pitches are caught fingers-down (a real framing tell)
     this.roll = (this.roll || 0) + ((this.rollTarget || 0) - (this.roll || 0)) * (1 - Math.exp(-14 * dt));

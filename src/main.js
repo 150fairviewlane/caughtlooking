@@ -26,6 +26,7 @@ async function boot() {
   const p = daily.pitcher;
   $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · Atlanta-style park`;
   syncSoundBtn();
+  syncGuide();
 
   const done = store.get('rhu:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
@@ -42,12 +43,23 @@ async function boot() {
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+    syncGuide();
     $('loading').classList.add('hidden');
   } catch (e) {
     console.error(e);
     $('loading').textContent = 'Could not start 3D on this device: ' + e.message;
   }
 }
+
+let guideOn = !!store.get('rhu:guide');
+function syncGuide() {
+  for (const id of ['btn-guide', 'btn-guide2']) {
+    $(id).setAttribute('aria-pressed', guideOn);
+    $(id).querySelector('b').textContent = guideOn ? 'On' : 'Off';
+  }
+  if (stage) stage.setGuide(guideOn);
+}
+function toggleGuide() { guideOn = !guideOn; store.set('rhu:guide', guideOn); syncGuide(); }
 
 function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); }
 
@@ -104,7 +116,7 @@ function makeCall(call) {
   const rt = (performance.now() - S.crossAt) / 1000;
   const p = S.inning.pitches[S.idx];
   const r = scorePitch(p, call, rt);
-  S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind });
+  S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn });
   for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
   if (S.mode === 'daily') store.set('rhu:day:' + today, { results: S.results, finished: false });
   r.correct ? sound.good() : sound.bad();
@@ -239,7 +251,8 @@ function tickCountdown() {
 
 async function share(sum, results) {
   const head = S.mode === 'daily' ? `Ring Him Up #${inningNumber(today)}` : 'Ring Him Up (practice)';
-  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nringhimup.com`;
+  const helped = results.some((r) => r.guide) ? ' (zone guide on)' : '';
+  const text = `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right\nringhimup.com`;
   try {
     if (navigator.share) { await navigator.share({ text }); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -259,6 +272,8 @@ $('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); }
 $('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
 $('btn-again').addEventListener('click', () => startGame('practice'));
 $('btn-help').addEventListener('click', () => show('help'));
+$('btn-guide').addEventListener('click', toggleGuide);
+$('btn-guide2').addEventListener('click', toggleGuide);
 $('btn-help-close').addEventListener('click', () => hide('help'));
 $('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('rhu:muted', sound.muted); syncSoundBtn(); });
 window.addEventListener('keydown', (e) => {
