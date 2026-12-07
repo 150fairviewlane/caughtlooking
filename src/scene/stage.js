@@ -245,10 +245,10 @@ export class Stage {
     // camera: ump crouched in the slot
     this.camSide += (this.camSideTarget - this.camSide) * (1 - Math.exp(-4 * dt));
     const bob = Math.sin(this.clock * 1.3) * 0.006;
-    this.camera.position.set(this.camSide * 0.5, 1.36 + bob, 1.72);
-    const camX = this.camSide * 0.5;
+    this.camera.position.set(this.camSide * 0.36, 1.36 + bob, 1.72);
+    const camX = this.camSide * 0.36;
     this.camera.lookAt(camX - this.camSide * 19.78 * Math.tan(this.yawIn), this.lookY, -18);
-    this.catcher.fig.root.position.x = -this.camSide * 0.16;
+    this.catcher.fig.root.position.x = -this.camSide * 0.2;
     this.catcher.home.x = -this.camSide * 0.06;
     if (this.debugCam) { this.camera.position.set(...this.debugCam[0]); this.camera.lookAt(...this.debugCam[1]); }
 
