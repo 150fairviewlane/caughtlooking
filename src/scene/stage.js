@@ -191,7 +191,28 @@ export class Stage {
     this.trailPts = [];
   }
 
+  // Slow-motion replay of the last pitch from just before release; resolves when the ball is caught.
+  slowReplay(p, correct, speed = 0.3) {
+    return new Promise((resolve) => {
+      const lead = 0.55; // seconds of the delivery to show before release
+      this.throwPitch(p);
+      this.pitcher.t = RELEASE_AT - lead;
+      this.batter.t = RELEASE_AT - lead;
+      this.flight.t = -lead;
+      this.flight.replay = true;
+      this.slow = speed;
+      this.showZoneOnly();
+      this.onReplayDone = () => { this.slow = 1; this.showReplay(p, correct); resolve(); };
+    });
+  }
+
+  showZoneOnly() {
+    this.showReplay(this.flight.p, null);
+    this.marker.visible = false; this.markerDot.visible = false; this.path.visible = false;
+  }
+
   showReplay(p, correct) {
+    this.marker.visible = true; this.markerDot.visible = true; this.path.visible = true;
     const z = this.zone; const o = this.overlay;
     const w = PLATE_HALF * 2, h = z.top - z.bottom, cy = (z.top + z.bottom) / 2, t = 0.012;
     this.zoneFill.scale.set(w, h, 1); this.zoneFill.position.set(0, cy, 0);
@@ -237,13 +258,15 @@ export class Stage {
     pos.needsUpdate = true; col.needsUpdate = true;
   }
 
-  update(dt) {
-    this.clock += dt;
+  update(realDt) {
+    this.clock += realDt;
+    const dt = realDt * (this.slow ?? 1); // gameplay time (slows down during a replay)
+    this.sim = (this.sim || 0) + dt;
     this.park.update(this.clock);
     this.pitcher.update(dt);
     this.batter.update(dt, this.clock);
     // camera: ump crouched in the slot
-    this.camSide += (this.camSideTarget - this.camSide) * (1 - Math.exp(-4 * dt));
+    this.camSide += (this.camSideTarget - this.camSide) * (1 - Math.exp(-4 * realDt));
     const bob = Math.sin(this.clock * 1.3) * 0.006;
     this.camera.position.set(this.camSide * 0.36, 1.36 + bob, 1.72);
     const camX = this.camSide * 0.36;
@@ -266,16 +289,19 @@ export class Stage {
         this.blob.position.set(p.x, 0.012, p.z);
         this.blob.scale.setScalar(0.09 + hgt * 0.06);
         this.blob.material.opacity = THREE.MathUtils.clamp(1.1 - hgt * 0.45, 0.25, 0.95);
-        p.t = this.clock;
+        p.t = this.sim;
         this.trailPts.unshift(p);
-        while (this.trailPts.length > this.trailN || (this.trailPts.length > 2 && this.clock - this.trailPts[this.trailPts.length - 1].t > 0.09)) this.trailPts.pop();
+        while (this.trailPts.length > this.trailN || (this.trailPts.length > 2 && this.sim - this.trailPts[this.trailPts.length - 1].t > (f.replay ? 0.2 : 0.09))) this.trailPts.pop();
         if (!f.reacting && f.t > f.tCatch - 0.17) {
           f.reacting = true;
           const c = f.at(f.tCatch);
           this.catcher.setTarget(new THREE.Vector3(c.x, c.y, CATCH_Z + 0.06), 22);
         }
-        if (!f.crossed && f.t >= f.T) { f.crossed = true; this.emit('cross', f.p); }
-        if (f.t >= f.tCatch) { f.caught = true; this.emit('catch', f.p); }
+        if (!f.crossed && f.t >= f.T) { f.crossed = true; if (!f.replay) this.emit('cross', f.p); }
+        if (f.t >= f.tCatch) {
+          f.caught = true; this.emit('catch', f.p);
+          if (f.replay && this.onReplayDone) { const done = this.onReplayDone; this.onReplayDone = null; setTimeout(done, 350); }
+        }
       } else if (f.t < 0) {
         this.ball.visible = false;
       }
@@ -287,7 +313,7 @@ export class Stage {
     this.catcher.update(dt);
     this.updateTrail();
     if (this.overlay.visible) {
-      this.replayT += dt;
+      this.replayT += realDt;
       const pulse = 1 + Math.sin(this.replayT * 6) * 0.08;
       this.marker.scale.setScalar(pulse);
     }
@@ -295,6 +321,7 @@ export class Stage {
   }
 
   endPitch() {
+    this.slow = 1; this.onReplayDone = null;
     this.flight = null;
     this.ball.visible = false;
     this.blob.visible = false;

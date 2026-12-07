@@ -86,7 +86,8 @@ function startGame(mode) {
 
 function nextPitch() {
   clearTimeout(S.advanceTimer);
-  hide('feedback'); hide('banner'); hide('btn-next'); show('matchup'); show('controls');
+  hide('feedback'); hide('banner'); hide('btn-next'); hide('btn-replay'); show('matchup'); show('controls');
+  S.replaying = false;
   stage.endPitch();
   if (S.idx >= S.inning.pitches.length) return finish();
   const p = S.inning.pitches[S.idx];
@@ -134,11 +135,12 @@ function makeCall(call) {
   $('next-label').textContent = S.idx >= S.inning.pitches.length ? 'SEE RESULTS ▶' : 'NEXT PITCH ▶';
   hide('controls');
   show('btn-next');
+  show('btn-replay');
 }
 
 function finish() {
   S.phase = 'done';
-  hide('controls'); hide('hud'); hide('btn-next');
+  hide('controls'); hide('hud'); hide('btn-next'); hide('btn-replay');
   if (S.mode === 'daily') {
     store.set('cl:day:' + today, { results: S.results, finished: true });
     const st = store.get('cl:streak') || { last: null, count: 0 };
@@ -315,6 +317,15 @@ const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preve
 press('btn-ball', () => makeCall('B'));
 press('btn-strike', () => makeCall('S'));
 $('btn-next').addEventListener('click', () => { if (S.phase === 'feedback') nextPitch(); });
+$('btn-replay').addEventListener('click', async () => {
+  if (S.phase !== 'feedback' || S.replaying) return;
+  S.replaying = true;
+  const b = $('btn-replay'); b.disabled = true; b.classList.add('playing');
+  const p = S.inning.pitches[S.idx - 1], r = S.results[S.idx - 1];
+  await stage.slowReplay(p, r.call ? r.correct : null, 0.3);
+  b.disabled = false; b.classList.remove('playing');
+  S.replaying = false;
+});
 $('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); });
 $('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
 $('btn-again').addEventListener('click', () => startGame('practice'));
@@ -332,6 +343,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'arrowleft' || k === 'b') makeCall('B');
   else if (k === 'arrowright' || k === 's') makeCall('S');
   else if ((k === 'enter' || k === ' ') && S.phase === 'feedback') nextPitch();
+  else if (k === 'r' && S.phase === 'feedback') $('btn-replay').click();
 });
 
 // expose for automated checks
