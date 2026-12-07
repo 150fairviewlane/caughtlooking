@@ -1,8 +1,8 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207j';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207j';
-import { Sound } from './audio.js?v=20261207j';
-import { drawShareCard } from './sharecard.js?v=20261207j';
-import * as board from './board.js?v=20261207j';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207k';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207k';
+import { Sound } from './audio.js?v=20261207k';
+import { drawShareCard } from './sharecard.js?v=20261207k';
+import * as board from './board.js?v=20261207k';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -36,7 +36,7 @@ async function boot() {
   setupSignIn();
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207j');
+    const { Stage } = await import('./scene/stage.js?v=20261207k');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -404,6 +404,15 @@ async function loadBoard(period) {
     $('board-acct').innerHTML = `Signed in with ${via === 'x' || via === 'twitter' ? 'X' : via[0].toUpperCase() + via.slice(1)} · <button type="button" id="btn-signout">Sign out</button>`;
     show('board-acct');
     $('btn-signout').onclick = async () => { await board.signOut(); toast('Signed out'); loadBoard(boardPeriod); };
+  } else if (named && data.me && board.signInProviders.length) {
+    // already on the board with a typed name: offer sign-in to verify it
+    const p = board.signInProviders[0];
+    $('board-acct').innerHTML = `<button type="button" class="signin-btn ${p}" id="btn-board-signin">${PROVIDERS[p].icon}<span>${PROVIDERS[p].label}</span></button><span class="acct-why">${p === 'x' ? 'Shows your real @handle with a ✓ and keeps your scores on any device.' : 'Keeps your name and scores on any device.'}</span>`;
+    show('board-acct');
+    $('btn-board-signin').onclick = async (e) => {
+      e.currentTarget.disabled = true;
+      if (!(await board.signIn(p, 'board'))) { e.currentTarget.disabled = false; toast('Sign-in isn’t available right now.'); }
+    };
   } else hide('board-acct');
 }
 

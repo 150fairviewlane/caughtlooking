@@ -67,7 +67,8 @@ X charges about 1 cent each time someone signs in (X has no free tier since Feb 
 3. Supabase → **Authentication** → **URL Configuration**:
    - Site URL: `https://caughtlookinggame.com`
    - Redirect URLs → **Add URL** for each:
-     `https://caughtlookinggame.com/**`, `https://*.replit.dev/**`, `https://*.replit.app/**`
+     `https://caughtlookinggame.com/**`, `https://**.replit.dev/**`, `https://**.replit.app/**`
+     (two stars before `.replit`: Replit addresses have several dots, and one star doesn't cover them)
    - **Save**.
 
 Then tell Claude "X is set up", and the sign-in button gets switched on in the game.
