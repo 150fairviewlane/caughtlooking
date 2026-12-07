@@ -7,4 +7,4 @@ export const BOARD_KEY = 'sb_publishable_szUntELAfmiTvD_z47S1WA_jGp-gZrg';
 
 // Sign-in buttons to show, in order: 'google', 'x', 'discord' ... (each must be switched on in
 // Supabase > Authentication > Sign In / Providers first). Empty = no sign-in, typed names only.
-export const SIGN_IN = [];
+export const SIGN_IN = ['x'];
