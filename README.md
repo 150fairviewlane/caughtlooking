@@ -14,6 +14,7 @@ It's a static site (no build step). Serve the folder, e.g. `npx serve .` or `pyt
 - `src/board.js` – leaderboard calls (save score, percentile, claim name, boards)
 - `src/config.js` – leaderboard connection (Supabase URL + publishable key; empty = leaderboard off)
 - `supabase/setup.sql` – database tables and functions (paste into Supabase SQL Editor); `supabase/SETUP.md` – step-by-step setup
+- `supabase/REMINDERS.md` – turning on daily email reminders (Resend + Supabase cron); `assets/calendar/*.ics` – daily calendar reminders
 - `src/audio.js` – synthesized mitt pop, crowd, chimes
 - `src/scene/park.js` – Atlanta-style ballpark (dimensions, brick, canopy, crowd, skyline)
 - `src/scene/players.js` – stylized pitcher, batter, catcher, fielders

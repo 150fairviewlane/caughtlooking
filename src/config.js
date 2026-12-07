@@ -13,3 +13,7 @@ export const SIGN_IN = ['x'];
 // The Worker's address, like 'https://caughtlooking-share.yourname.workers.dev'.
 // Leave it empty and SHARE sends just the card picture (no link).
 export const SHARE_LINK_URL = '';
+
+// Daily email reminders (Supabase + Resend, free plan). See supabase/REMINDERS.md.
+// Turn on (true) once Resend is set up; until then the reminder sheet offers only the calendar option.
+export const EMAIL_REMINDERS = false;

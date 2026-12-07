@@ -1,6 +1,6 @@
 // Talks to the leaderboard backend (Supabase functions in supabase/setup.sql).
 // Every call is best-effort: if the network or backend is down, the game carries on without it.
-import { BOARD_URL, BOARD_KEY, SIGN_IN } from './config.js?v=20261207n';
+import { BOARD_URL, BOARD_KEY, SIGN_IN } from './config.js?v=20261207p';
 
 export const boardEnabled = !!(BOARD_URL && BOARD_KEY);
 export const signInProviders = boardEnabled ? (SIGN_IN || []) : [];
@@ -149,3 +149,30 @@ export const NAME_ERRORS = {
   taken: 'That name is taken. Try another.',
   play_first: 'Finish today’s inning first, then claim your spot.',
 };
+
+// ---------- daily email reminders (supabase/setup.sql: remind_*) ----------
+export async function remindSubscribe(email) {
+  const out = await rpc('remind_subscribe', { p_email: email, p_device: deviceId() });
+  if (out && out.ok) ls.set('cl:remind', { status: out.status, email });
+  return out;
+}
+export async function remindConfirm(token) {
+  const out = await rpc('remind_confirm', { p_token: token });
+  if (out && out.ok) ls.set('cl:remind', { ...(ls.get('cl:remind') || {}), status: 'on' });
+  return out;
+}
+export async function remindUnsubscribe(token) {
+  const out = await rpc('remind_unsubscribe', { p_token: token });
+  if (out && out.ok) ls.set('cl:remind', null);
+  return out;
+}
+export function remindState() { return ls.get('cl:remind'); }
+
+export const REMIND_ERRORS = {
+  bad_email: 'That email doesn’t look right. Check it and try again.',
+  full: 'Email reminders are full for now. Add a calendar reminder below instead.',
+  busy: 'Too many sign-ups today. Try again tomorrow, or add a calendar reminder below.',
+  too_many: 'Too many tries. Try again tomorrow.',
+  not_ready: 'Email reminders aren’t switched on yet. Add a calendar reminder below for now.',
+};
+

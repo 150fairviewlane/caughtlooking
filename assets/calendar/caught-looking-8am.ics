@@ -1,0 +1,24 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Caught Looking//Daily reminder//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:caughtlooking-daily-8am@caughtlookinggame.com
+DTSTAMP:20261207T000000Z
+DTSTART:20261208T080000
+DTEND:20261208T081000
+RRULE:FREQ=DAILY
+SUMMARY:⚾ Caught Looking: today's inning is up
+DESCRIPTION:A new half-inning every day. Call balls and strikes at https://
+ caughtlookinggame.com
+URL:https://caughtlookinggame.com/
+LOCATION:https://caughtlookinggame.com
+TRANSP:TRANSPARENT
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Today's Caught Looking inning is up
+TRIGGER:PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

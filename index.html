@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bungee@5/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
-  <link rel="stylesheet" href="styles.css?v=20261207n" />
+  <link rel="stylesheet" href="styles.css?v=20261207p" />
   <script type="importmap">
     {
       "imports": {
@@ -81,7 +81,13 @@
     <div class="card intro-card">
       <img class="logo-img" src="assets/logo.png" alt="Caught Looking" width="640" height="640" />
       <p class="tag">You're behind the plate. Call today's half-inning.</p>
-      <div class="meta"><span id="intro-date"></span><span id="intro-no"></span></div>
+      <div class="daily-badge" aria-label="Today's daily inning">
+        <span class="db-kicker">TODAY’S DAILY INNING</span>
+        <span class="db-no" id="intro-no">#1</span>
+        <span class="db-date" id="intro-date"></span>
+      </div>
+      <p class="daily-line">New inning every day at <b>midnight ET</b>. Same pitches for everyone.</p>
+      <div id="intro-streak" class="streak-chip"></div>
       <ol class="how">
         <li><b>Every pitch is taken.</b> No swings, so it all comes down to you.</li>
         <li>Tap <b>Ball</b> or <b>Strike</b> the moment it hits the mitt. Faster is worth more.</li>
@@ -119,7 +125,18 @@
       <div id="claim-slot"></div>
       <button id="btn-share" class="primary">SHARE RESULT</button>
       <button id="btn-board" class="toggle board-btn hidden">🏆 Leaderboard</button>
-      <div class="res-next">Next inning in <b id="res-countdown"></b></div>
+      <div class="next-block">
+        <div id="next-live" class="hidden">
+          <div class="nb-label">IT’S LIVE</div>
+          <button id="btn-new-inning" class="primary">PLAY INNING #2 ▶</button>
+        </div>
+        <div id="next-wait">
+          <div class="nb-label">NEXT INNING IN</div>
+          <div class="nb-clock" id="res-countdown">--:--:--</div>
+        </div>
+        <p class="nb-nudge" id="res-nudge"></p>
+        <button id="btn-remind" class="remind-btn">🔔 Remind me every day</button>
+      </div>
       <details class="res-detail">
         <summary>Pitch by pitch</summary>
         <ol id="res-list"></ol>
@@ -155,6 +172,35 @@
     </div>
   </section>
 
+  <section id="remind" class="sheet hidden" aria-label="Daily reminder">
+    <div class="card remind-card">
+      <h2>Never miss an inning</h2>
+      <p class="remind-sub">A new inning drops every day at midnight ET. Pick how you’d like a nudge.</p>
+      <form id="remind-form" class="remind-block hidden" autocomplete="on" novalidate>
+        <h3>📧 Daily email</h3>
+        <p>One short email each morning (9 AM ET) when the new inning is up. Skipped on days you’ve already played. Unsubscribe with one tap.</p>
+        <input id="remind-email" class="claim-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" maxlength="254" />
+        <p id="remind-err" class="claim-err"></p>
+        <button id="remind-save" type="submit" class="primary claim-save">EMAIL ME DAILY</button>
+      </form>
+      <div id="remind-done" class="remind-block remind-done hidden"></div>
+      <div class="remind-block">
+        <h3>📅 Calendar reminder</h3>
+        <p>Adds a reminder that repeats every day. Pick a time:</p>
+        <div class="time-chips" role="group" aria-label="Reminder time">
+          <button type="button" class="chip" data-t="8am" aria-pressed="true">8 AM</button>
+          <button type="button" class="chip" data-t="noon" aria-pressed="false">Noon</button>
+          <button type="button" class="chip" data-t="7pm" aria-pressed="false">7 PM</button>
+        </div>
+        <div class="cal-row">
+          <a id="cal-apple" class="cal-btn" href="assets/calendar/caught-looking-8am.ics">Apple / Outlook</a>
+          <a id="cal-google" class="cal-btn" href="#" target="_blank" rel="noopener">Google Calendar</a>
+        </div>
+      </div>
+      <button id="remind-close" class="link">Close</button>
+    </div>
+  </section>
+
   <section id="board" class="sheet hidden" aria-label="Leaderboard">
     <div class="card board-card">
       <h2>Leaderboard</h2>
@@ -184,6 +230,6 @@
   </form>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261207n"></script>
+  <script type="module" src="src/main.js?v=20261207p"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207n';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261207n';
-import { Sound } from './audio.js?v=20261207n';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261207n';
-import { SHARE_LINK_URL } from './config.js?v=20261207n';
-import * as board from './board.js?v=20261207n';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207p';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261207p';
+import { Sound } from './audio.js?v=20261207p';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261207p';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261207p';
+import * as board from './board.js?v=20261207p';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -24,7 +24,7 @@ const S = {
 // ---------- boot ----------
 async function boot() {
   const daily = generateInning(today);
-  $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   $('intro-no').textContent = `Inning #${inningNumber(today)}`;
   const p = daily.pitcher;
   $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · Atlanta-style park`;
@@ -33,11 +33,15 @@ async function boot() {
 
   const done = store.get('cl:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
+  renderStreakChip(!!(done && done.finished));
   if (board.boardEnabled) show('btn-board-intro');
   setupSignIn();
+  handleReminderLink();
+  // already played today: go straight to the result and the countdown to the next inning
+  if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207n');
+    const { Stage } = await import('./scene/stage.js?v=20261207p');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -65,6 +69,24 @@ function syncGuide() {
   if (stage) stage.setGuide(guideOn);
 }
 function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syncGuide(); }
+
+// ---------- daily streak ----------
+// The streak counts while the last played day is today or yesterday (Eastern time).
+function currentStreak() {
+  const st = store.get('cl:streak');
+  if (!st || !st.last) return 0;
+  const y = etDateKey(new Date(Date.now() - 86400000));
+  return st.last === today || st.last === y ? st.count : 0;
+}
+function renderStreakChip(playedToday) {
+  const n = currentStreak();
+  const el = $('intro-streak');
+  el.classList.toggle('cold', !n);
+  el.innerHTML = playedToday
+    ? `🔥 <b>${n}-day streak</b> · done for today, see you tomorrow`
+    : n ? `🔥 <b>${n}-day streak</b> · play today to keep it alive`
+      : '🔥 Play every day to build a streak';
+}
 
 function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); }
 
@@ -243,8 +265,8 @@ function showResults(results) {
   }).join('');
   $('res-correct').textContent = `${sum.correct}/${sum.n}`;
   $('res-time').textContent = sum.avgRt ? sum.avgRt.toFixed(2) + 's' : '—';
-  const streak = store.get('cl:streak');
-  $('res-streak').textContent = S.mode === 'daily' && streak ? `${streak.count}🔥` : '—';
+  const streak = currentStreak();
+  $('res-streak').textContent = S.mode === 'daily' && streak ? `${streak}🔥` : '—';
   $('res-best').innerHTML = sum.best
     ? `Best call: pitch ${sum.best.i + 1}, a ${inn.pitches[sum.best.i].mph} mph ${inn.pitches[sum.best.i].typeName.toLowerCase()} only <b>${sum.best.edge.toFixed(1)} in</b> from the edge.`
     : 'Tough day behind the dish. Tomorrow’s a new inning.';
@@ -256,6 +278,7 @@ function showResults(results) {
     return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${where}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
   }).join('');
   $('btn-share').onclick = () => share(sum, results);
+  renderNextBlock();
   tickCountdown();
   showStanding(sum, results);
 }
@@ -423,15 +446,115 @@ function countUp(el, to) {
   requestAnimationFrame(f);
 }
 
+function renderNextBlock() {
+  const n = currentStreak();
+  const playedToday = !!(store.get('cl:day:' + today) || {}).finished;
+  let msg;
+  if (S.mode === 'daily' || playedToday) {
+    msg = n >= 2 ? `Come back tomorrow to keep your <b>🔥 ${n}-day streak</b> going.`
+      : n === 1 ? 'Day 1 of your streak <b>🔥</b> Come back tomorrow to make it 2.'
+        : 'Come back tomorrow for a brand-new inning.';
+  } else {
+    msg = `Today’s real inning (<b>#${inningNumber(today)}</b>) is still waiting for you.`;
+  }
+  $('res-nudge').innerHTML = msg;
+  const r = board.remindState();
+  const on = EMAIL_REMINDERS && r && r.status === 'on';
+  $('btn-remind').textContent = on ? '✓ Daily email is on · add to calendar' : '🔔 Remind me every day';
+  $('btn-remind').classList.toggle('on', !!on);
+}
+
 function tickCountdown() {
+  if (etDateKey() !== today) { showNewInningLive(); return; }
   const now = new Date();
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(now);
   const g = (t) => +parts.find((p) => p.type === t).value;
   const left = 86400 - (g('hour') * 3600 + g('minute') * 60 + g('second'));
   const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = left % 60;
-  $('res-countdown').textContent = `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  $('res-countdown').textContent = `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   clearTimeout(tickCountdown.t);
   if (!$('results').classList.contains('hidden')) tickCountdown.t = setTimeout(tickCountdown, 1000);
+}
+
+// Midnight ET passed while the results were open: offer the new inning (a reload picks it up).
+function showNewInningLive() {
+  hide('next-wait'); show('next-live');
+  $('btn-new-inning').textContent = `PLAY INNING #${inningNumber(etDateKey())} ▶`;
+  $('res-nudge').textContent = 'A new inning just dropped.';
+}
+
+// ---------- daily reminders (email + calendar) ----------
+let calTime = '8am';
+const CAL_HOURS = { '8am': 8, noon: 12, '7pm': 19 };
+function openRemind() {
+  const r = board.remindState();
+  const emailOk = EMAIL_REMINDERS && board.boardEnabled;
+  $('remind-err').textContent = '';
+  if (emailOk && r && (r.status === 'on' || r.status === 'pending')) {
+    hide('remind-form');
+    remindDone(r.status, r.email);
+  } else {
+    hide('remind-done');
+    $('remind-form').classList.toggle('hidden', !emailOk);
+    if (r && r.email) $('remind-email').value = r.email;
+  }
+  syncCal();
+  show('remind');
+}
+function remindDone(status, email) {
+  const who = email ? ` to <b>${esc(email)}</b>` : '';
+  $('remind-done').innerHTML = status === 'on'
+    ? `<b>✓ Daily email is on.</b> Look for it each morning${who}. Every email has a one-tap unsubscribe link.`
+    : `<b>📬 Almost done!</b> We sent a confirm link${who}. Tap it and your daily reminder starts tomorrow. (Check spam if you don’t see it.) <button type="button" class="linkish" id="remind-change">Use a different email</button>`;
+  show('remind-done');
+  const c = $('remind-change');
+  if (c) c.onclick = () => { hide('remind-done'); show('remind-form'); $('remind-email').focus(); };
+}
+async function saveRemind(e) {
+  e.preventDefault();
+  const email = $('remind-email').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { $('remind-err').textContent = board.REMIND_ERRORS.bad_email; return; }
+  $('remind-save').disabled = true; $('remind-err').textContent = '';
+  const out = await board.remindSubscribe(email);
+  $('remind-save').disabled = false;
+  if (!out) { $('remind-err').textContent = 'Couldn’t reach the server. Try again in a moment.'; return; }
+  if (!out.ok) { $('remind-err').textContent = board.REMIND_ERRORS[out.error] || 'Something went wrong. Try again later.'; return; }
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  hide('remind-form');
+  remindDone(out.status, email);
+  renderNextBlock();
+}
+function syncCal() {
+  document.querySelectorAll('#remind .chip').forEach((c) => c.setAttribute('aria-pressed', c.dataset.t === calTime));
+  $('cal-apple').href = `assets/calendar/caught-looking-${calTime}.ics`;
+  // Google Calendar: a daily repeating 10-minute event starting tomorrow, in the viewer's own time zone
+  const d = new Date(Date.now() + 86400000);
+  const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const hh = String(CAL_HOURS[calTime]).padStart(2, '0');
+  const q = new URLSearchParams({
+    action: 'TEMPLATE', text: '⚾ Caught Looking: today’s inning is up',
+    dates: `${day}T${hh}0000/${day}T${hh}1000`, recur: 'RRULE:FREQ=DAILY',
+    details: 'A new half-inning every day. Call balls and strikes at https://caughtlookinggame.com',
+    location: 'https://caughtlookinggame.com',
+  });
+  $('cal-google').href = 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+
+// Links in reminder emails: ?remind=<token> confirms, ?unsub=<token> unsubscribes.
+async function handleReminderLink() {
+  const q = new URLSearchParams(location.search);
+  const conf = q.get('remind'), unsub = q.get('unsub');
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if (!conf && !unsub) return;
+  history.replaceState(null, '', location.pathname);
+  if (conf && uuid.test(conf)) {
+    const out = await board.remindConfirm(conf);
+    toast(out && out.ok ? '✓ Daily reminder is on. See you every morning!' : 'That confirm link didn’t work. Try signing up again.', 4000);
+  } else if (unsub && uuid.test(unsub)) {
+    const out = await board.remindUnsubscribe(unsub);
+    toast(out && out.ok ? 'You’re unsubscribed. No more reminder emails.' : 'Couldn’t unsubscribe right now. Try the link again later.', 4500);
+  }
+  if (!$('results').classList.contains('hidden')) renderNextBlock();
 }
 
 const SITE = 'CaughtLookingGame.com';
@@ -511,7 +634,7 @@ async function copyShareLink() {
   try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch { toast('Copy failed'); }
 }
 
-function toast(msg) { const t = $('toast'); t.textContent = msg; show('toast'); clearTimeout(toast.t); toast.t = setTimeout(() => hide('toast'), 1800); }
+function toast(msg, ms = 1800) { const t = $('toast'); t.textContent = msg; show('toast'); clearTimeout(toast.t); toast.t = setTimeout(() => hide('toast'), ms); }
 function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 
@@ -535,7 +658,16 @@ $('btn-replay').addEventListener('click', async () => {
 });
 $('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); });
 $('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
-$('btn-again').addEventListener('click', () => startGame('practice'));
+$('btn-again').addEventListener('click', () => {
+  if (stage) { startGame('practice'); return; }
+  toast('Building the ballpark…');
+  const wait = setInterval(() => { if (stage) { clearInterval(wait); startGame('practice'); } }, 200);
+});
+$('btn-new-inning').addEventListener('click', () => location.reload());
+$('btn-remind').addEventListener('click', openRemind);
+$('remind-close').addEventListener('click', () => hide('remind'));
+$('remind-form').addEventListener('submit', saveRemind);
+document.querySelectorAll('#remind .chip').forEach((c) => c.addEventListener('click', () => { calTime = c.dataset.t; syncCal(); }));
 $('btn-help').addEventListener('click', () => show('help'));
 $('share-native').addEventListener('click', shareNative);
 $('share-copy').addEventListener('click', copyShareLink);

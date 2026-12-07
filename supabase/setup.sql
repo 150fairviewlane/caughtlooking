@@ -2,6 +2,7 @@
 -- It is safe to run again later (it replaces the functions and keeps saved scores).
 --
 -- What it makes:
+--   (plus daily email reminders: reminders tables + functions, near the end)
 --   players  one row per device that claimed a name (display name + optional X handle)
 --   scores   one row per device per day (the daily inning result)
 --   Four functions the game calls: submit_score, day_standing, set_name, leaderboard.
@@ -291,9 +292,329 @@ begin
   if xh is not null then
     update public.players set x_handle = xh, x_verified = true where device_id = canon;
   end if;
+  -- keep the daily email pointed at the account's id (so played days are skipped)
+  if canon <> p_device and to_regclass('public.reminders') is not null then
+    execute 'update public.reminders set device_id = $1 where device_id = $2' using canon, p_device;
+  end if;
   select * into pl from public.players where device_id = canon;
   return json_build_object('ok', true, 'device', canon, 'name', pl.name, 'x', pl.x_handle, 'provider', prov);
 end $$;
+
+-- =====================================================================================
+-- Daily email reminders (added 2026-12-07; safe to re-run)
+-- Players type their email, get one "confirm" email, and then one short email each morning
+-- when the new inning is up (skipped on days they already played). Every email has a
+-- one-tap unsubscribe link. Emails go out through Resend (free: 100 a day, 3,000 a month).
+-- The Resend key lives in Supabase Vault under the name  resend_api_key  (never in this file).
+-- Until that key exists, nothing is sent and sign-ups just wait.
+-- =====================================================================================
+create extension if not exists pg_net with schema extensions;   -- lets the database call Resend
+create extension if not exists pg_cron with schema pg_catalog;  -- runs the hourly check
+
+-- One row of settings. Change them in Table Editor > reminder_settings.
+create table if not exists public.reminder_settings (
+  id             int primary key default 1 check (id = 1),
+  site_url       text not null default 'https://caughtlookinggame.com',
+  from_address   text not null default 'Caught Looking <reminders@caughtlookinggame.com>',
+  send_hour_et   int  not null default 9 check (send_hour_et between 0 and 23),
+  daily_cap      int  not null default 85,  -- daily reminder emails (Resend free = 100/day in total)
+  confirm_cap    int  not null default 15,  -- confirm emails per day
+  paused         boolean not null default false
+);
+insert into public.reminder_settings (id) values (1) on conflict do nothing;
+
+create table if not exists public.reminders (
+  email          text primary key,              -- lowercased
+  token          uuid not null unique default gen_random_uuid(),  -- secret, only in this person's emails
+  device_id      uuid,
+  status         text not null default 'pending' check (status in ('pending', 'on', 'off')),
+  ip_hash        text,
+  created_at     timestamptz not null default now(),
+  confirmed_at   timestamptz,
+  confirm_day    date,
+  confirm_sends  int not null default 0,
+  confirm_at     timestamptz,
+  last_sent      date,
+  sends          int not null default 0,
+  off_at         timestamptz
+);
+create index if not exists reminders_device on public.reminders (device_id);
+
+create table if not exists public.reminder_log (
+  id         bigserial primary key,
+  day        date not null,
+  kind       text not null,          -- confirm | daily | skipped | no_key
+  n          int  not null default 1,
+  request_id bigint,
+  at         timestamptz not null default now()
+);
+create index if not exists reminder_log_day on public.reminder_log (day, kind);
+
+alter table public.reminder_settings enable row level security;
+alter table public.reminders         enable row level security;
+alter table public.reminder_log      enable row level security;
+revoke all on public.reminder_settings, public.reminders, public.reminder_log from anon, authenticated;
+
+-- Hand a batch of emails (a JSON array, up to 100) to Resend. Returns the request id, or null
+-- if the Resend key hasn't been added to Vault yet.
+create or replace function public.cl_send_emails(p_batch jsonb)
+returns bigint language plpgsql volatile security definer set search_path = public as $$
+declare
+  k   text;
+  rid bigint;
+begin
+  if p_batch is null or jsonb_array_length(p_batch) = 0 then return null; end if;
+  begin
+    select decrypted_secret into k from vault.decrypted_secrets where name = 'resend_api_key' limit 1;
+  exception when others then k := null;
+  end;
+  if k is null or btrim(k) = '' then return null; end if;
+  select net.http_post(
+    url := 'https://api.resend.com/emails/batch',
+    body := p_batch,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || btrim(k)),
+    timeout_milliseconds := 15000
+  ) into rid;
+  return rid;
+end $$;
+
+-- Shared email look: cream card, dark ink, yellow button.
+create or replace function public.cl_email_html(p_title text, p_body text, p_button text, p_link text, p_foot text)
+returns text language sql immutable set search_path = public as $$
+  select '<!doctype html><html><body style="margin:0;background:#2a1307;padding:24px 12px;font-family:Helvetica,Arial,sans-serif">'
+    || '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">'
+    || '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px;background:#f4efe3;border-radius:18px">'
+    || '<tr><td style="padding:26px 24px 22px;color:#10181c">'
+    || '<div style="font-size:12px;font-weight:800;letter-spacing:2px;color:#1d6f72">CAUGHT LOOKING</div>'
+    || '<h1 style="font-size:26px;line-height:1.15;margin:8px 0 12px;color:#10181c">' || p_title || '</h1>'
+    || '<p style="font-size:16px;line-height:1.5;margin:0 0 20px;color:#1b262b">' || p_body || '</p>'
+    || '<a href="' || p_link || '" style="display:inline-block;background:#fdb913;color:#10181c;font-weight:800;font-size:18px;text-decoration:none;padding:14px 24px;border-radius:14px">' || p_button || '</a>'
+    || '<p style="font-size:12px;line-height:1.5;margin:24px 0 0;color:#6d7377">' || p_foot || '</p>'
+    || '</td></tr></table></td></tr></table></body></html>'
+$$;
+
+-- How many days in a row this device played, ending yesterday (today doesn't count yet).
+create or replace function public.cl_streak(p_device uuid, p_day date)
+returns int language plpgsql stable security definer set search_path = public as $$
+declare
+  d date := p_day - 1;
+  n int := 0;
+begin
+  if p_device is null then return 0; end if;
+  while n < 3650 and exists (select 1 from public.scores where device_id = p_device and day = d) loop
+    n := n + 1; d := d - 1;
+  end loop;
+  return n;
+end $$;
+
+-- Sign up for the daily email. Sends a confirm email; nothing daily goes out until they tap it.
+create or replace function public.remind_subscribe(p_email text, p_device uuid)
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare
+  em    text := lower(btrim(coalesce(p_email, '')));
+  cfg   public.reminder_settings;
+  today date := public.cl_today();
+  r     public.reminders;
+  ip    text;
+  ip_h  text;
+  n     int;
+  link  text;
+  rid   bigint;
+begin
+  if length(em) > 254 or em !~ '^[a-z0-9._%+''-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$' then
+    return json_build_object('ok', false, 'error', 'bad_email');
+  end if;
+  select * into cfg from public.reminder_settings where id = 1;
+  if cfg.paused then return json_build_object('ok', false, 'error', 'busy'); end if;
+
+  begin
+    ip := split_part(coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1);
+  exception when others then ip := '';
+  end;
+  ip_h := case when ip <> '' then md5('cl-salt:' || ip) end;
+
+  select * into r from public.reminders where email = em;
+
+  -- already on: just remember this device (so played days get skipped) and say so
+  if r.email is not null and r.status = 'on' then
+    if p_device is not null and r.device_id is distinct from p_device and r.device_id is null then
+      update public.reminders set device_id = p_device where email = em;
+    end if;
+    if r.device_id = p_device then return json_build_object('ok', true, 'status', 'on'); end if;
+  end if;
+
+  -- room left? (keeps us inside Resend's free 100 emails a day)
+  if r.email is null or r.status = 'off' then
+    select count(*) into n from public.reminders
+      where status = 'on' or (status = 'pending' and created_at > now() - interval '2 days');
+    if n >= cfg.daily_cap then return json_build_object('ok', false, 'error', 'full'); end if;
+  end if;
+
+  -- limits: 5 sign-ups per connection a day, 3 confirm emails per address a day, 1 per 2 minutes
+  if ip_h is not null then
+    select count(*) into n from public.reminders where ip_hash = ip_h and confirm_day = today and email <> em;
+    if n >= 5 then return json_build_object('ok', false, 'error', 'too_many'); end if;
+  end if;
+  if r.email is not null and r.confirm_day = today
+     and (r.confirm_sends >= 3 or r.confirm_at > now() - interval '2 minutes') then
+    if r.status = 'pending' then
+      return json_build_object('ok', true, 'status', 'pending');   -- one is already on its way
+    end if;
+    return json_build_object('ok', false, 'error', 'too_many');
+  end if;
+  select coalesce(sum(l.n), 0) into n from public.reminder_log l where l.day = today and l.kind = 'confirm';
+  if n >= cfg.confirm_cap then return json_build_object('ok', false, 'error', 'busy'); end if;
+
+  insert into public.reminders (email, device_id, status, ip_hash)
+  values (em, p_device, 'pending', ip_h)
+  on conflict (email) do update
+    set status = case when reminders.status = 'on' then 'on' else 'pending' end,
+        device_id = coalesce(excluded.device_id, reminders.device_id),
+        ip_hash = coalesce(excluded.ip_hash, reminders.ip_hash),
+        off_at = null
+  returning * into r;
+
+  link := rtrim(cfg.site_url, '/') || '/?remind=' || r.token;
+  rid := public.cl_send_emails(jsonb_build_array(jsonb_build_object(
+    'from', cfg.from_address,
+    'to', em,
+    'subject', 'Tap to confirm your daily Caught Looking reminder',
+    'html', public.cl_email_html(
+      'One tap and you''re in',
+      'Confirm below and we''ll send you one short email each morning when the new inning is up. Same pitches for everyone, new inning every day at midnight ET.',
+      'YES, REMIND ME DAILY', link,
+      'Didn''t ask for this? Just ignore this email and you won''t hear from us again.'),
+    'text', 'Confirm your daily Caught Looking reminder: ' || link || E'\n\nDidn''t ask for this? Ignore this email and you won''t hear from us again.'
+  )));
+  if rid is null then
+    insert into public.reminder_log (day, kind) values (today, 'no_key');
+    return json_build_object('ok', false, 'error', 'not_ready');
+  end if;
+  update public.reminders
+    set confirm_sends = case when confirm_day = today then confirm_sends + 1 else 1 end,
+        confirm_day = today, confirm_at = now()
+    where email = em;
+  insert into public.reminder_log (day, kind, request_id) values (today, 'confirm', rid);
+  return json_build_object('ok', true, 'status', 'pending');
+end $$;
+
+-- The link in the confirm email.
+create or replace function public.remind_confirm(p_token uuid)
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare r public.reminders;
+begin
+  update public.reminders set status = 'on', confirmed_at = coalesce(confirmed_at, now()), off_at = null
+    where token = p_token and status <> 'off' returning * into r;
+  if r.email is null then return json_build_object('ok', false, 'error', 'not_found'); end if;
+  return json_build_object('ok', true, 'status', 'on');
+end $$;
+
+-- The unsubscribe link in every email.
+create or replace function public.remind_unsubscribe(p_token uuid)
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare r public.reminders;
+begin
+  update public.reminders set status = 'off', off_at = now() where token = p_token returning * into r;
+  if r.email is null then return json_build_object('ok', false, 'error', 'not_found'); end if;
+  return json_build_object('ok', true, 'status', 'off');
+end $$;
+
+-- Runs every hour (see the schedule below); sends once a day at send_hour_et, Eastern time.
+create or replace function public.cl_send_daily_reminders(p_force boolean default false)
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare
+  cfg    public.reminder_settings;
+  today  date := public.cl_today();
+  hr     int := extract(hour from (now() at time zone 'America/New_York'))::int;
+  inning int := (public.cl_today() - date '2026-12-07') + 1;
+  site   text;
+  batch  jsonb := '[]'::jsonb;
+  emails text[] := '{}';
+  sent   int := 0;
+  skipped int;
+  rec    record;
+  st     int;
+  unsub  text;
+  body   text;
+  rid    bigint;
+begin
+  select * into cfg from public.reminder_settings where id = 1;
+  if cfg.paused then return json_build_object('ok', true, 'sent', 0, 'why', 'paused'); end if;
+  if not p_force and hr <> cfg.send_hour_et then return json_build_object('ok', true, 'sent', 0, 'why', 'not_time'); end if;
+  if exists (select 1 from public.reminder_log where day = today and kind = 'daily') then
+    return json_build_object('ok', true, 'sent', 0, 'why', 'already_sent');
+  end if;
+  site := rtrim(cfg.site_url, '/');
+
+  for rec in
+    select r.* from public.reminders r
+    where r.status = 'on' and r.last_sent is distinct from today
+      and not (r.device_id is not null and exists (select 1 from public.scores s where s.device_id = r.device_id and s.day = today))
+    order by r.last_sent nulls first, r.created_at
+    limit greatest(cfg.daily_cap, 0)
+  loop
+    st := public.cl_streak(rec.device_id, today);
+    unsub := site || '/?unsub=' || rec.token;
+    body := case when st >= 2 then 'You''re on a ' || st || '-day streak. Call today''s half-inning to keep it alive.'
+                 else 'Today''s half-inning is ready behind the plate. Same pitches for everyone, so see how your calls stack up.' end;
+    batch := batch || jsonb_build_object(
+      'from', cfg.from_address,
+      'to', rec.email,
+      'subject', '⚾ Inning #' || inning || ' is up' || case when st >= 2 then ' · keep your ' || st || '-day streak' else '' end,
+      'html', public.cl_email_html('Inning #' || inning || ' is ready, ump', body, 'CALL TODAY''S INNING', site || '/',
+        'You asked for a daily reminder at CaughtLookingGame.com. <a href="' || unsub || '" style="color:#1d6f72">Unsubscribe</a> with one tap.'),
+      'text', 'Inning #' || inning || ' is ready. ' || body || E'\n\nPlay: ' || site || E'/\n\nUnsubscribe: ' || unsub,
+      'headers', jsonb_build_object('List-Unsubscribe', '<' || unsub || '>')
+    );
+    emails := emails || rec.email;
+    if jsonb_array_length(batch) = 100 then
+      rid := public.cl_send_emails(batch);
+      if rid is null then exit; end if;
+      update public.reminders set last_sent = today, sends = sends + 1 where email = any(emails);
+      sent := sent + jsonb_array_length(batch);
+      insert into public.reminder_log (day, kind, n, request_id) values (today, 'daily', jsonb_array_length(batch), rid);
+      batch := '[]'::jsonb; emails := '{}';
+    end if;
+  end loop;
+
+  if jsonb_array_length(batch) > 0 then
+    rid := public.cl_send_emails(batch);
+    if rid is not null then
+      update public.reminders set last_sent = today, sends = sends + 1 where email = any(emails);
+      sent := sent + jsonb_array_length(batch);
+      insert into public.reminder_log (day, kind, n, request_id) values (today, 'daily', jsonb_array_length(batch), rid);
+    end if;
+  end if;
+  if sent = 0 and rid is null and jsonb_array_length(batch) > 0 then
+    insert into public.reminder_log (day, kind) values (today, 'no_key');
+    return json_build_object('ok', false, 'sent', 0, 'why', 'no_key');
+  end if;
+  if sent = 0 then insert into public.reminder_log (day, kind, n) values (today, 'daily', 0); end if;
+
+  select count(*) into skipped from public.reminders r
+    where r.status = 'on' and r.last_sent is distinct from today
+      and not (r.device_id is not null and exists (select 1 from public.scores s where s.device_id = r.device_id and s.day = today));
+  if skipped > 0 then insert into public.reminder_log (day, kind, n) values (today, 'skipped', skipped); end if;
+  return json_build_object('ok', true, 'sent', sent, 'over_cap', skipped);
+end $$;
+
+-- Check every hour at :05 (the function itself decides whether it's send time in Eastern time).
+do $$ begin
+  perform cron.schedule('cl-daily-reminders', '5 * * * *', 'select public.cl_send_daily_reminders()');
+exception when others then raise notice 'cron schedule skipped: %', sqlerrm;
+end $$;
+
+revoke all on function public.cl_send_emails(jsonb) from public;
+revoke all on function public.cl_email_html(text, text, text, text, text) from public;
+revoke all on function public.cl_streak(uuid, date) from public;
+revoke all on function public.cl_send_daily_reminders(boolean) from public;
+revoke all on function public.remind_subscribe(text, uuid) from public;
+revoke all on function public.remind_confirm(uuid) from public;
+revoke all on function public.remind_unsubscribe(uuid) from public;
+grant execute on function public.remind_subscribe(text, uuid) to anon, authenticated;
+grant execute on function public.remind_confirm(uuid) to anon, authenticated;
+grant execute on function public.remind_unsubscribe(uuid) to anon, authenticated;
+
 
 -- Only these functions are open to the website.
 revoke all on function public.cl_today() from public;
