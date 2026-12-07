@@ -1,7 +1,7 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207b';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207b';
-import { Sound } from './audio.js?v=20261207b';
-import { drawShareCard } from './sharecard.js?v=20261207b';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207c';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207c';
+import { Sound } from './audio.js?v=20261207c';
+import { drawShareCard } from './sharecard.js?v=20261207c';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -33,7 +33,7 @@ async function boot() {
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207b');
+    const { Stage } = await import('./scene/stage.js?v=20261207c');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -146,9 +146,10 @@ function playCallSound(p, call, r, prev) {
   try {
     const after = replayState(S.inning, S.idx);
     const strikeThree = after.outs > prev.outs;
-    if (strikeThree && call === 'S' && typeof sound.ump === 'function') {
-      const [line, opts] = UMP_CALLS[Math.min(prev.outs, 2)];
-      if (sound.ump(line, opts)) return;
+    if (strikeThree && call === 'S' && typeof sound.umpCall === 'function') {
+      const i = Math.min(prev.outs, 2);
+      const [line, opts] = UMP_CALLS[i];
+      if (sound.umpCall(i, line, opts)) return;
     }
     if (r.correct) sound.good(); else sound.bad();
   } catch (e) { console.warn('sound skipped', e); }

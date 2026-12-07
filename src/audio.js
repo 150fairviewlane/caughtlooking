@@ -11,9 +11,50 @@ export class Sound {
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(this.ctx.destination);
     this.noise = this.makeNoise();
+    this.samples = {};
     this.crowd();
+    this.loadSamples();
     // warm up the speech voices list (some browsers load it lazily)
     if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } catch { /* ignore */ } }
+  }
+
+  // Optional recorded clips. Drop files with these names in assets/audio/ and they replace the built-in sounds.
+  async loadSamples() {
+    const names = ['ump-strike1', 'ump-strike2', 'ump-strike3', 'crowd-loop', 'crowd-cheer', 'mitt-pop'];
+    await Promise.all(names.map(async (n) => {
+      try {
+        const res = await fetch(`assets/audio/${n}.mp3`);
+        if (!res.ok) return;
+        const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+        this.samples[n] = buf;
+        if (n === 'crowd-loop') this.startCrowdLoop();
+      } catch { /* clip not provided: keep the built-in sound */ }
+    }));
+  }
+
+  play(name, vol = 1) {
+    const buf = this.samples && this.samples[name];
+    if (!buf || !this.ctx) return false;
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const g = this.ctx.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(this.master); src.start();
+    return true;
+  }
+
+  startCrowdLoop() {
+    if (this.crowdLoop) return;
+    const src = this.ctx.createBufferSource(); src.buffer = this.samples['crowd-loop']; src.loop = true;
+    const g = this.ctx.createGain(); g.gain.value = 0.55;
+    src.connect(g); g.connect(this.master); src.start();
+    this.crowdLoop = src;
+    if (this.crowdGain) this.crowdGain.gain.value = 0; // retire the synthesized murmur
+  }
+
+  // Strike-three call for out 1, 2 or 3: a recorded clip if present, else the device's voice
+  umpCall(i, text, opts) {
+    if (this.muted) return false;
+    if (this.play(`ump-strike${i + 1}`, 1)) return true;
+    return this.ump(text, opts);
   }
 
   setMuted(m) {
@@ -44,6 +85,7 @@ export class Sound {
 
   swell(amount = 0.25, dur = 1.6) {
     if (!this.ctx) return;
+    if (this.play('crowd-cheer', Math.min(1, amount * 2.6))) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource(); src.buffer = this.noise;
     const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.5;
@@ -55,6 +97,7 @@ export class Sound {
 
   pop() {
     if (!this.ctx) return;
+    if (this.play('mitt-pop', 0.9)) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource(); src.buffer = this.noise;
     const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 1.2;
