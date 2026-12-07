@@ -81,8 +81,9 @@ export class Sound {
     if (this.muted || !('speechSynthesis' in window)) return false;
     try {
       const synth = window.speechSynthesis;
-      synth.cancel();
+      // note: no synth.cancel() here; on iPhone/iPad Safari, cancel() right before speak() drops the new line
       const u = new SpeechSynthesisUtterance(text);
+      u.onerror = () => this.good();
       const voices = synth.getVoices();
       const pick = voices.find((v) => /en[-_]US/i.test(v.lang) && /(male|daniel|fred|alex|aaron|arthur|gordon|tom|reed|rocko)/i.test(v.name))
         || voices.find((v) => /en[-_]US/i.test(v.lang)) || voices.find((v) => /^en/i.test(v.lang));
@@ -91,6 +92,18 @@ export class Sound {
       synth.speak(u);
       return true;
     } catch { return false; }
+  }
+
+  // iPhone/iPad only allow speech after it has been started once from a tap.
+  // Called from the Play button so the umpire can speak later in the game.
+  unlockVoice() {
+    if (this.voiceReady || !('speechSynthesis' in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      window.speechSynthesis.speak(u);
+      this.voiceReady = true;
+    } catch { /* speech not available */ }
   }
 
   good() { this.tone([660, 990], 'triangle', 0.12, 0.16); }

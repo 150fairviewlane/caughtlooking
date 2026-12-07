@@ -1,7 +1,7 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207a';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207a';
-import { Sound } from './audio.js?v=20261207a';
-import { drawShareCard } from './sharecard.js?v=20261207a';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207b';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207b';
+import { Sound } from './audio.js?v=20261207b';
+import { drawShareCard } from './sharecard.js?v=20261207b';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -33,7 +33,7 @@ async function boot() {
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207a');
+    const { Stage } = await import('./scene/stage.js?v=20261207b');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -67,6 +67,7 @@ function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted);
 // ---------- game flow ----------
 function startGame(mode) {
   sound.init();
+  sound.unlockVoice();
   S.mode = mode;
   const key = mode === 'daily' ? today : 'practice-' + Date.now();
   S.inning = generateInning(key);
@@ -328,7 +329,11 @@ function show(id) { $(id).classList.remove('hidden'); }
 function hide(id) { $(id).classList.add('hidden'); }
 
 // ---------- input ----------
-const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+// pointerdown keeps reaction times honest; on touch screens the following touchend also unlocks audio/speech
+const press = (id, fn) => {
+  $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); });
+  $(id).addEventListener('touchend', () => { sound.init(); sound.unlockVoice(); }, { passive: true });
+};
 press('btn-ball', () => makeCall('B'));
 press('btn-strike', () => makeCall('S'));
 $('btn-next').addEventListener('click', () => { if (S.phase === 'feedback') nextPitch(); });
