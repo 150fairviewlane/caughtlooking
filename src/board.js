@@ -1,8 +1,10 @@
 // Talks to the leaderboard backend (Supabase functions in supabase/setup.sql).
 // Every call is best-effort: if the network or backend is down, the game carries on without it.
-import { BOARD_URL, BOARD_KEY } from './config.js?v=20261207h';
+import { BOARD_URL, BOARD_KEY, SIGN_IN } from './config.js?v=20261207i';
 
 export const boardEnabled = !!(BOARD_URL && BOARD_KEY);
+export const signInProviders = boardEnabled ? (SIGN_IN || []) : [];
+const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 
 const ls = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -20,17 +22,85 @@ export function deviceId() {
   return id;
 }
 
+// ---------- sign-in (Supabase Auth; only loaded when SIGN_IN lists a provider) ----------
+let authClient = null;
+let authReady = null;
+let session = null;
+
+export function initAuth(onSignedIn) {
+  if (!signInProviders.length) return Promise.resolve(null);
+  if (authReady) return authReady;
+  authReady = (async () => {
+    try {
+      const { createClient } = await import(SUPABASE_JS);
+      authClient = createClient(BOARD_URL, BOARD_KEY, { auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+      const { data } = await authClient.auth.getSession();
+      session = data.session;
+      authClient.auth.onAuthStateChange((event, s) => {
+        session = s;
+        if (event === 'SIGNED_IN' && s) linkAccount().then((r) => onSignedIn && onSignedIn(r));
+      });
+      // came back from the sign-in page: tidy the address bar
+      if (/[?&](code|error)=/.test(location.search)) history.replaceState(null, '', location.pathname);
+      if (session && !ls.get('cl:linked')) onSignedIn && onSignedIn(await linkAccount());
+      return authClient;
+    } catch (e) { console.warn('auth', e && e.message); return null; }
+  })();
+  return authReady;
+}
+
+export function signedIn() { return !!session; }
+export function signedInWith() { return session ? (session.user.app_metadata && session.user.app_metadata.provider) || 'account' : null; }
+
+export async function signIn(provider, after) {
+  const c = await initAuth();
+  if (!c) return false;
+  ls.set('cl:after-login', after || null);
+  const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+  if (error) { console.warn('signin', error.message); return false; }
+  return true;
+}
+
+export async function signOut() {
+  if (authClient) await authClient.auth.signOut().catch(() => {});
+  session = null;
+  ls.set('cl:linked', null);
+}
+
+export function takeAfterLogin() { const a = ls.get('cl:after-login'); ls.set('cl:after-login', null); return a; }
+
+// tie the signed-in account to this device's scores; the server may hand back the account's own id
+async function linkAccount() {
+  const out = await rpc('link_account', { p_device: deviceId() });
+  if (out && out.ok) {
+    if (out.device && out.device !== deviceId()) {
+      // scores for today moved to the account: forget the cached standing
+      ls.set('cl:device', out.device);
+    }
+    ls.set('cl:name', { name: out.name, x: out.x });
+    ls.set('cl:linked', true);
+  }
+  return out;
+}
+
 async function rpc(fn, args, timeoutMs = 8000) {
   if (!boardEnabled) return null;
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   try {
+    const headers = { apikey: BOARD_KEY, 'Content-Type': 'application/json' };
+    if (session && session.access_token) headers.Authorization = 'Bearer ' + session.access_token;
     const res = await fetch(`${BOARD_URL.replace(/\/$/, '')}/rest/v1/rpc/${fn}`, {
       method: 'POST',
-      headers: { apikey: BOARD_KEY, 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(args),
       signal: ctl.signal,
     });
+    if (res.status === 401 && headers.Authorization && fn !== 'link_account') {
+      // sign-in expired: carry on as a guest rather than failing
+      session = null;
+      return rpc(fn, args, timeoutMs);
+    }
     if (!res.ok) { console.warn('board', fn, res.status); return null; }
     return await res.json();
   } catch (e) {

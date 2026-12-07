@@ -1,8 +1,8 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207h';
-import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207h';
-import { Sound } from './audio.js?v=20261207h';
-import { drawShareCard } from './sharecard.js?v=20261207h';
-import * as board from './board.js?v=20261207h';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261207i';
+import { scorePitch, summarize, emojiLine, CALL_WINDOW, PAR } from './scoring.js?v=20261207i';
+import { Sound } from './audio.js?v=20261207i';
+import { drawShareCard } from './sharecard.js?v=20261207i';
+import * as board from './board.js?v=20261207i';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -33,9 +33,10 @@ async function boot() {
   const done = store.get('cl:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
   if (board.boardEnabled) show('btn-board-intro');
+  setupSignIn();
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261207h');
+    const { Stage } = await import('./scene/stage.js?v=20261207i');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -264,6 +265,7 @@ let standingNow = null; // today's {rank, total, better_than} once known
 function pctLine(st) {
   if (!st) return null;
   if (st.better_than == null) return 'First ump in today!';
+  if (st.rank === 1) return 'Top ump today!';
   return `Better than ${st.better_than}% of umps today`;
 }
 
@@ -276,6 +278,7 @@ function renderStanding(st) {
 }
 
 async function showStanding(sum, results) {
+  lastResults = results;
   hide('res-standing'); hide('claim');
   standingNow = null;
   if (S.mode !== 'daily' || !board.boardEnabled) { hide('btn-board'); return; }
@@ -290,11 +293,45 @@ async function showStanding(sum, results) {
   if (S.mode !== 'daily' || $('results').classList.contains('hidden')) return;
   if (!st || !st.ok) { if (!standingNow) hide('res-standing'); return; }
   renderStanding(st);
-  if (!board.myName() && store.get('cl:claim-later') !== today) openClaim('claim-slot', `You’d rank <b>#${st.rank}</b> today. Put your name on the leaderboard.`);
+  if (!board.myName() && store.get('cl:claim-later') !== today) {
+    const how = board.signInProviders.includes('x') ? ' Sign in with X to show your real @handle.' : '';
+    openClaim('claim-slot', `You’d rank <b>#${st.rank}</b> today. Put your name on the leaderboard.${how}`);
+  }
+}
+
+// ---------- sign-in ----------
+const PROVIDERS = {
+  x: { label: 'Sign in with X', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>' },
+  google: { label: 'Sign in with Google', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6H1.3a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.8 3.6-4.9 6.7-4.9z"/></svg>' },
+  discord: { label: 'Sign in with Discord', icon: '' },
+};
+let lastResults = null;
+
+function setupSignIn() {
+  const list = board.signInProviders.filter((p) => PROVIDERS[p]);
+  if (!list.length) return;
+  $('signin-row').innerHTML = list.map((p) => `<button type="button" class="signin-btn ${p}" data-provider="${p}">${PROVIDERS[p].icon}<span>${PROVIDERS[p].label}</span></button>`).join('');
+  $('signin-row').querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const ok = await board.signIn(b.dataset.provider, 'board');
+    if (!ok) { b.disabled = false; $('claim-err').textContent = 'Sign-in isn’t available right now. You can still type a name.'; }
+  }));
+  board.initAuth(onSignedIn);
+}
+
+function onSignedIn(r) {
+  if (!r || !r.ok) { toast('Sign-in didn’t finish. Try again or type a name.'); return; }
+  hide('claim');
+  toast(`Signed in · on the board as ${r.name}`);
+  if (lastResults && !$('results').classList.contains('hidden')) showStanding(summarize(S.inning, lastResults), lastResults);
+  if (board.takeAfterLogin() === 'board' || !$('board').classList.contains('hidden')) openBoard();
 }
 
 function openClaim(slotId, headHtml) {
   const f = $('claim');
+  const canSignIn = board.signInProviders.length && !board.signedIn();
+  $('signin-row').classList.toggle('hidden', !canSignIn);
+  $('signin-or').classList.toggle('hidden', !canSignIn);
   $(slotId).appendChild(f);
   $('claim-head').innerHTML = headHtml;
   const mine = board.myName();
@@ -349,8 +386,9 @@ async function loadBoard(period) {
   const rows = data.rows || [];
   $('board-list').innerHTML = rows.length ? rows.map((r) => {
     const handle = r.x ? `<a href="https://x.com/${encodeURIComponent(r.x)}" target="_blank" rel="noopener nofollow">@${esc(r.x)}</a>` : '';
+    const tick = r.v ? '<span class="v" title="Signed in">✓</span>' : '';
     const detail = period === 'week' ? `<small>${r.days} day${r.days === 1 ? '' : 's'} · avg ${r.avg_score}</small>` : `<small>${r.correct}/${r.n}${r.rt != null ? ` · ${Number(r.rt).toFixed(2)}s` : ''}</small>`;
-    return `<li class="${r.me ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="who"><b>${esc(r.name)}</b>${handle}${handle ? ' ' : ''}${detail}</span><span class="pts">${r.score}</span></li>`;
+    return `<li class="${r.me ? 'me' : ''}"><span class="rk">${r.rank}</span><span class="who"><b>${esc(r.name)}${tick}</b>${handle}${handle ? ' ' : ''}${detail}</span><span class="pts">${r.score}</span></li>`;
   }).join('') : `<li class="empty">${data.total ? 'No names on the board yet. Be the first to claim a spot!' : period === 'week' ? 'Nobody has played this week yet.' : 'Nobody has played today yet.'}</li>`;
   const named = board.myName();
   if (data.me) {
@@ -361,6 +399,12 @@ async function loadBoard(period) {
     $('board-me').textContent = 'Play today’s inning to get on the board.';
   }
   if (named) show('board-edit');
+  const via = board.signedInWith();
+  if (via) {
+    $('board-acct').innerHTML = `Signed in with ${via === 'x' || via === 'twitter' ? 'X' : via[0].toUpperCase() + via.slice(1)} · <button type="button" id="btn-signout">Sign out</button>`;
+    show('board-acct');
+    $('btn-signout').onclick = async () => { await board.signOut(); toast('Signed out'); loadBoard(boardPeriod); };
+  } else hide('board-acct');
 }
 
 function countUp(el, to) {
@@ -386,7 +430,7 @@ let shareState = null;
 function shareText(sum, results) {
   const head = S.mode === 'daily' ? `Caught Looking #${inningNumber(today)}` : 'Caught Looking (practice)';
   const helped = results.some((r) => r.guide) ? ' (zone guide on)' : '';
-  const pct = S.mode === 'daily' && standingNow && standingNow.better_than != null ? `\nBetter than ${standingNow.better_than}% of umps today. Can you beat me?` : '';
+  const pct = S.mode === 'daily' && standingNow && standingNow.better_than != null && standingNow.rank > 1 ? `\nBetter than ${standingNow.better_than}% of umps today. Can you beat me?` : '';
   return `${head} ⚾\n${sum.score}/100 · ${sum.rank}${helped}\n${emojiLine(results)}\n${sum.correct}/${sum.n} calls right${pct}\nhttps://${SITE}`;
 }
 
@@ -404,7 +448,7 @@ async function share(sum, results) {
     label: S.mode === 'daily' ? `Inning #${inningNumber(today)}` : 'Practice inning',
     dateText: new Date(today + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     guide: results.some((r) => r.guide), site: SITE,
-    pct: S.mode === 'daily' && standingNow ? standingNow.better_than : null,
+    pct: S.mode === 'daily' && standingNow && standingNow.rank > 1 ? standingNow.better_than : null,
   });
   if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);
   const file = new File([blob], 'caught-looking-result.jpg', { type: 'image/jpeg' });

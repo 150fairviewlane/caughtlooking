@@ -17,6 +17,11 @@ create table if not exists public.players (
   updated_at timestamptz not null default now()
 );
 
+-- sign-in (added later; safe to re-run)
+alter table public.players add column if not exists user_id uuid unique;
+alter table public.players add column if not exists provider text;
+alter table public.players add column if not exists x_verified boolean not null default false;
+
 create table if not exists public.scores (
   day        date not null,
   device_id  uuid not null,
@@ -171,7 +176,10 @@ begin
   insert into public.players (device_id, name, name_key, x_handle)
   values (p_device, nm, nk, xh)
   on conflict (device_id) do update
-    set name = excluded.name, name_key = excluded.name_key, x_handle = excluded.x_handle, updated_at = now();
+    set name = excluded.name, name_key = excluded.name_key,
+        x_handle = case when players.x_verified then players.x_handle else excluded.x_handle end,
+        updated_at = now();
+  select x_handle into xh from public.players where device_id = p_device;
   return json_build_object('ok', true, 'name', nm, 'x', xh);
 end $$;
 
@@ -196,7 +204,7 @@ begin
     select
       (select count(*) from r),
       (select coalesce(json_agg(q order by q.rank, q.name), '[]'::json) from (
-         select r.rnk as rank, p.name, p.x_handle as x, r.pts as score, r.days, r.avg_score,
+         select r.rnk as rank, p.name, p.x_handle as x, (p.user_id is not null) as v, r.pts as score, r.days, r.avg_score,
                 (r.device_id = p_device) as me
          from r join public.players p using (device_id)
          order by r.rnk, p.name limit 25) q),
@@ -212,7 +220,7 @@ begin
   select
     (select count(*) from r),
     (select coalesce(json_agg(q order by q.rank, q.rt nulls last, q.name), '[]'::json) from (
-       select r.rnk as rank, p.name, p.x_handle as x, r.score, r.correct, r.n,
+       select r.rnk as rank, p.name, p.x_handle as x, (p.user_id is not null) as v, r.score, r.correct, r.n,
               round(r.avg_rt::numeric, 2) as rt, (r.device_id = p_device) as me
        from r join public.players p using (device_id)
        order by r.rnk, r.avg_rt nulls last, p.name limit 25) q),
@@ -221,15 +229,83 @@ begin
   return json_build_object('ok', true, 'period', 'day', 'day', d, 'total', total, 'rows', rows_j, 'me', me_j);
 end $$;
 
+
+-- Called right after a player signs in (Google, X, ...). Ties the sign-in to this device's
+-- scores. If the account was already used on another device, this device's scores move
+-- over to that account and the game switches to the account's id.
+create or replace function public.link_account(p_device uuid)
+returns json language plpgsql volatile security definer set search_path = public as $$
+declare
+  uid   uuid := auth.uid();
+  meta  jsonb;
+  prov  text;
+  canon uuid;
+  xh    text;
+  nm    text;
+  base  text;
+  i     int := 1;
+  pl    public.players;
+begin
+  if uid is null then return json_build_object('ok', false, 'error', 'not_signed_in'); end if;
+  if p_device is null then return json_build_object('ok', false, 'error', 'missing'); end if;
+  select coalesce(u.raw_user_meta_data, '{}'::jsonb), coalesce(u.raw_app_meta_data ->> 'provider', '')
+    into meta, prov from auth.users u where u.id = uid;
+  if prov in ('x', 'twitter') then
+    xh := nullif(regexp_replace(coalesce(meta ->> 'user_name', meta ->> 'preferred_username', ''), '[^A-Za-z0-9_]', '', 'g'), '');
+    if xh is not null and length(xh) > 15 then xh := null; end if;
+  end if;
+
+  select device_id into canon from public.players where user_id = uid;
+
+  if canon is not null and canon <> p_device then
+    -- account already has a home: bring this device's scores over (days not already played there)
+    update public.scores s set device_id = canon
+      where s.device_id = p_device
+        and not exists (select 1 from public.scores t where t.device_id = canon and t.day = s.day);
+    delete from public.scores where device_id = p_device;
+    delete from public.players where device_id = p_device and user_id is null;
+  elsif canon is null then
+    canon := p_device;
+    if exists (select 1 from public.players where device_id = p_device and user_id is not null) then
+      -- this device belongs to a different signed-in account: give this account its own id
+      canon := gen_random_uuid();
+    end if;
+    if exists (select 1 from public.players where device_id = canon) then
+      update public.players set user_id = uid, provider = prov,
+             x_handle = coalesce(xh, x_handle), x_verified = (xh is not null), updated_at = now()
+        where device_id = p_device;
+    else
+      -- no name yet: start from the account's name, made safe and unique
+      base := regexp_replace(coalesce(xh, meta ->> 'full_name', meta ->> 'name', ''), '[^A-Za-z0-9 _.''-]', '', 'g');
+      base := btrim(left(regexp_replace(btrim(base), '\s+', ' ', 'g'), 15));
+      if length(base) < 2 then base := 'Ump'; end if;
+      nm := base;
+      while exists (select 1 from public.players where name_key = lower(nm)) loop
+        i := i + 1; nm := base || ' ' || i;
+      end loop;
+      insert into public.players (device_id, name, name_key, x_handle, user_id, provider, x_verified)
+      values (canon, nm, lower(nm), xh, uid, prov, xh is not null);
+    end if;
+  end if;
+
+  if xh is not null then
+    update public.players set x_handle = xh, x_verified = true where device_id = canon;
+  end if;
+  select * into pl from public.players where device_id = canon;
+  return json_build_object('ok', true, 'device', canon, 'name', pl.name, 'x', pl.x_handle, 'provider', prov);
+end $$;
+
 -- Only these functions are open to the website.
 revoke all on function public.cl_today() from public;
 revoke all on function public.day_standing(uuid, date) from public;
 revoke all on function public.submit_score(uuid, date, int, int, int, real, text, boolean) from public;
 revoke all on function public.set_name(uuid, text, text) from public;
 revoke all on function public.leaderboard(date, text, uuid) from public;
+revoke all on function public.link_account(uuid) from public;
 grant execute on function public.day_standing(uuid, date) to anon, authenticated;
 grant execute on function public.submit_score(uuid, date, int, int, int, real, text, boolean) to anon, authenticated;
 grant execute on function public.set_name(uuid, text, text) to anon, authenticated;
 grant execute on function public.leaderboard(date, text, uuid) to anon, authenticated;
+grant execute on function public.link_account(uuid) to authenticated;
 
 notify pgrst, 'reload schema';

@@ -4,3 +4,7 @@
 // Leave them empty and the game still works, just without the leaderboard.
 export const BOARD_URL = 'https://cbiyorwpigommouxkyzr.supabase.co';
 export const BOARD_KEY = 'sb_publishable_szUntELAfmiTvD_z47S1WA_jGp-gZrg';
+
+// Sign-in buttons to show, in order: 'google', 'x', 'discord' ... (each must be switched on in
+// Supabase > Authentication > Sign In / Providers first). Empty = no sign-in, typed names only.
+export const SIGN_IN = [];
