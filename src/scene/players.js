@@ -399,13 +399,13 @@ export class Pitcher {
 }
 
 // ---- Batter (right-handed stance on the third-base side; mirrored for lefties) ----
-const B_STANCE = { hips: [0, 0, 0], torso: [0.3, -0.22, 0], neck: [-0.28, -1.2, 0], hipL: [-0.28, 0, 0.2], knL: [0.45, 0, 0], hipR: [-0.28, 0, -0.2], knR: [0.45, 0, 0], root: [0, -0.07, 0] };
+const B_STANCE = { hips: [0, 0, 0], torso: [0.3, -0.22, 0], neck: [-0.12, 1.45, 0], hipL: [-0.28, 0, 0.2], knL: [0.45, 0, 0], hipR: [-0.28, 0, -0.2], knR: [0.45, 0, 0], root: [0, -0.07, 0] };
 const B_LOAD = { ...B_STANCE, torso: [0.3, -0.42, 0], hipL: [-0.6, 0, 0.12], knL: [0.95, 0, 0], root: [0, -0.04, -0.06] };
 const B_STRIDE = { ...B_STANCE, torso: [0.28, -0.36, 0], hipL: [-0.35, 0, 0.34], knL: [0.3, 0, 0], hipR: [-0.15, 0, -0.25], knR: [0.55, 0, 0], root: [0, -0.1, 0.12] };
-const B_TAKE = { ...B_STRIDE, torso: [0.22, -0.2, 0], neck: [-0.35, -1.12, 0] };
+const B_TAKE = { ...B_STRIDE, torso: [0.22, -0.2, 0], neck: [-0.14, 1.3, 0] };
 // swing: hips & torso fire toward the pitcher (+y rotation), back knee drives down
-const B_CONTACT = { hips: [0, 0.75, 0], torso: [0.22, 0.65, 0.06], neck: [-0.3, -1.45, 0], hipL: [-0.42, 0, 0.36], knL: [0.12, 0, 0], hipR: [-0.1, 0, -0.3], knR: [0.85, 0, 0], root: [0, -0.13, 0.14] };
-const B_FINISH = { hips: [0, 1.15, 0], torso: [0.1, 0.9, 0.12], neck: [-0.25, -1.5, 0], hipL: [-0.35, 0, 0.36], knL: [0.1, 0, 0], hipR: [0.05, 0, -0.3], knR: [1.05, 0, 0], root: [0, -0.12, 0.14] };
+const B_CONTACT = { hips: [0, 0.75, 0], torso: [0.22, 0.65, 0.06], neck: [-0.12, 0.9, 0], hipL: [-0.42, 0, 0.36], knL: [0.12, 0, 0], hipR: [-0.1, 0, -0.3], knR: [0.85, 0, 0], root: [0, -0.13, 0.14] };
+const B_FINISH = { hips: [0, 1.15, 0], torso: [0.1, 0.9, 0.12], neck: [-0.1, 0.6, 0], hipL: [-0.35, 0, 0.36], knL: [0.1, 0, 0], hipR: [0.05, 0, -0.3], knR: [1.05, 0, 0], root: [0, -0.12, 0.14] };
 
 // hand targets (torso space) and bat tip directions
 const H_STANCE = V(-0.14, 0.62, 0.17);
