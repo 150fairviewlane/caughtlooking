@@ -376,7 +376,7 @@ export class Catcher {
     this.fig.root.position.set(0, 0, 0.86);
     this.fig.root.rotation.y = Math.PI;
     scene.add(this.fig.root);
-    this.crouch = { hips: [0.2, 0, 0], torso: [0.5, 0, 0], neck: [-0.4, 0, 0], hipL: [-1.55, 0.25, 0.5], knL: [2.3, 0, 0], hipR: [-1.55, -0.25, -0.5], knR: [2.3, 0, 0], shR: [-0.3, 0, 0.5], elR: [-1.6, 0, 0], root: [0, -0.64, 0] };
+    this.crouch = { hips: [0.2, 0, 0], torso: [0.5, 0, 0], neck: [-0.4, 0, 0], hipL: [-1.55, 0.25, 0.5], knL: [2.3, 0, 0], hipR: [-1.55, -0.25, -0.5], knR: [2.3, 0, 0], shR: [-0.3, 0, 0.5], elR: [-1.6, 0, 0], root: [0, -0.74, 0] };
     this.fig.apply(this.crouch);
     // gear
     const gear = mat('#1d6f72', 0.4), dark = mat('#1a1d21', 0.35, { metalness: 0.2 });
@@ -397,12 +397,15 @@ export class Catcher {
     this.target = this.home.clone();
     this.local = new THREE.Vector3();
   }
-  setTarget(v, speed = 12) { this.target.copy(v); this.speed = speed; }
-  relax() { this.target.copy(this.home); this.speed = 3; }
+  setTarget(v, speed = 12) { this.target.copy(v); this.speed = speed; this.rollTarget = v.y < 0.6 ? Math.PI : 0; }
+  relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; }
   update(dt) {
     const k = 1 - Math.exp(-(this.speed || 6) * dt);
     this.mitt.position.lerp(this.target, k);
     this.mitt.lookAt(this.mitt.position.x, this.mitt.position.y, this.mitt.position.z + 1);
+    // low pitches are caught fingers-down (a real framing tell)
+    this.roll = (this.roll || 0) + ((this.rollTarget || 0) - (this.roll || 0)) * (1 - Math.exp(-14 * dt));
+    this.mitt.rotateZ(this.roll);
     // reach the glove hand (left) toward the mitt
     const J = this.fig.j;
     this.fig.root.updateMatrixWorld(true);

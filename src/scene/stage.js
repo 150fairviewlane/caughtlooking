@@ -83,6 +83,14 @@ export class Stage {
     ball.castShadow = true;
     ball.visible = false;
     this.scene.add(ball);
+    // soft contact shadow straight below the ball: a height cue for low pitches
+    const sc = document.createElement('canvas'); sc.width = sc.height = 64;
+    const sg = sc.getContext('2d'); const grd = sg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(0,0,0,0.85)'); grd.addColorStop(0.5, 'rgba(0,0,0,0.35)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    sg.fillStyle = grd; sg.fillRect(0, 0, 64, 64);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, fog: false }));
+    this.blob.renderOrder = 2; this.blob.visible = false;
+    this.scene.add(this.blob);
     // fading ribbon trail
     this.trailN = 26;
     this.trailPts = [];
@@ -125,7 +133,7 @@ export class Stage {
     this.camera.fov = THREE.MathUtils.clamp(vfov, 56, 70);
     this.camera.updateProjectionMatrix();
     // aim lower in tall (portrait) views so the plate stays on screen
-    this.lookY = 1.5 - 19.78 * Math.tan(THREE.MathUtils.degToRad(10.4));
+    this.lookY = 1.36 - 19.72 * Math.tan(THREE.MathUtils.degToRad(9.4));
     // turn toward the plate so both the zone (near) and the pitcher (far) stay centered
     this.yawIn = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(4, 7.5, THREE.MathUtils.clamp((1.4 - aspect) / 0.9, 0, 1)));
   }
@@ -212,10 +220,10 @@ export class Stage {
     // camera: ump crouched in the slot
     this.camSide += (this.camSideTarget - this.camSide) * (1 - Math.exp(-4 * dt));
     const bob = Math.sin(this.clock * 1.3) * 0.006;
-    this.camera.position.set(this.camSide * 0.42, 1.5 + bob, 1.78);
-    const camX = this.camSide * 0.42;
+    this.camera.position.set(this.camSide * 0.5, 1.36 + bob, 1.72);
+    const camX = this.camSide * 0.5;
     this.camera.lookAt(camX - this.camSide * 19.78 * Math.tan(this.yawIn), this.lookY, -18);
-    this.catcher.fig.root.position.x = -this.camSide * 0.1;
+    this.catcher.fig.root.position.x = -this.camSide * 0.16;
     if (this.debugCam) { this.camera.position.set(...this.debugCam[0]); this.camera.lookAt(...this.debugCam[1]); }
 
     const f = this.flight;
@@ -227,6 +235,11 @@ export class Stage {
         this.ball.visible = true;
         this.ball.position.copy(p);
         this.ball.rotation.x -= dt * 60;
+        this.blob.visible = true;
+        const hgt = Math.max(0, p.y);
+        this.blob.position.set(p.x, 0.012, p.z);
+        this.blob.scale.setScalar(0.09 + hgt * 0.06);
+        this.blob.material.opacity = THREE.MathUtils.clamp(1.1 - hgt * 0.45, 0.25, 0.95);
         p.t = this.clock;
         this.trailPts.unshift(p);
         while (this.trailPts.length > this.trailN || (this.trailPts.length > 2 && this.clock - this.trailPts[this.trailPts.length - 1].t > 0.09)) this.trailPts.pop();
@@ -258,6 +271,7 @@ export class Stage {
   endPitch() {
     this.flight = null;
     this.ball.visible = false;
+    this.blob.visible = false;
     this.trailPts = [];
     this.pitcher.reset();
     this.catcher.relax();

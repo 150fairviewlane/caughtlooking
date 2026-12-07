@@ -114,7 +114,7 @@ function placeTarget(rng, zone, call) {
   const edge = pick(rng, ['L', 'R', 'B', 'T', 'L', 'R', 'B']);
   if (edge === 'L') return { x: L - d, y: range(rng, B - 0.04, T + 0.04) };
   if (edge === 'R') return { x: R + d, y: range(rng, B - 0.04, T + 0.04) };
-  if (edge === 'B') return { x: range(rng, L - 0.04, R + 0.04), y: Math.max(0.15, B - d) };
+  if (edge === 'B') return { x: range(rng, L - 0.04, R + 0.04), y: Math.max(0.15, B - Math.max(d, 0.065)) };
   return { x: range(rng, L - 0.04, R + 0.04), y: T + d };
 }
 
