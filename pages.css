@@ -1,0 +1,28 @@
+:root { --orange: #fdb913; --ink: #10181c; --ink2: #1b262b; --paper: #f4efe3; --paper2: #e9e1cf; --teal: #1d6f72; --brown: #2a1307; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: 'Inter Variable', Inter, system-ui, sans-serif; background: var(--brown); color: var(--ink2); }
+a { color: var(--teal); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 860px; margin: 0 auto; padding: 14px 18px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--paper); font-family: 'Bungee', Impact, sans-serif; font-size: 20px; }
+.brand img { width: 52px; height: auto; }
+.play { display: inline-block; background: var(--orange); color: var(--ink); text-decoration: none; font-weight: 800; padding: 10px 16px; border-radius: 12px; box-shadow: 0 4px 0 #a87800; white-space: nowrap; }
+.play.big { font-family: 'Bungee', Impact, sans-serif; font-weight: 400; font-size: 22px; padding: 14px 24px; }
+.doc { max-width: 860px; margin: 0 auto 24px; background: var(--paper); border-radius: 22px; padding: 30px clamp(18px, 5vw, 48px) 36px; line-height: 1.6; font-size: 17px; }
+.doc h1 { font-family: 'Bungee', Impact, sans-serif; font-weight: 400; font-size: clamp(28px, 5vw, 40px); line-height: 1.1; color: var(--ink); margin: 0 0 12px; }
+.doc h2 { font-size: 21px; color: var(--ink); margin: 30px 0 8px; }
+.lede { font-size: 19px; }
+.steps li { margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #d9d0bc; vertical-align: top; }
+th { background: var(--ink); color: var(--paper); }
+.sq { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; }
+.sq.g { background: #2fbf71; } .sq.y { background: #f2c12e; } .sq.r { background: #e5432f; } .sq.k { background: #3a4245; }
+.ranks { columns: 2; padding-left: 20px; }
+.qa h2 { font-size: 18px; margin-top: 24px; }
+.qa p { margin-top: 4px; }
+.cta { text-align: center; margin-top: 34px; }
+.foot { max-width: 860px; margin: 0 auto; padding: 4px 18px 40px; color: rgba(244,239,227,.7); font-size: 13px; text-align: center; }
+.foot nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-bottom: 12px; }
+.foot nav a { color: var(--orange); font-weight: 700; font-size: 15px; text-decoration: none; }
+@media (max-width: 520px) { .brand span { display: none; } .ranks { columns: 1; } }

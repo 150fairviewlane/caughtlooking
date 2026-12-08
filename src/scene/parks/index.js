@@ -1,4 +1,4 @@
-import { ATLANTA } from './atlanta.js?v=20261208b';
+import { ATLANTA } from './atlanta.js?v=20261208c';
 
 // Every park the game can show. Add a new park module next to atlanta.js and list it here.
 export const PARKS = { atlanta: ATLANTA };

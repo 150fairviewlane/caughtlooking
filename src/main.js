@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208b';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208b';
-import { Sound } from './audio.js?v=20261208b';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208b';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208b';
-import * as board from './board.js?v=20261208b';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208c';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208c';
+import { Sound } from './audio.js?v=20261208c';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208c';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208c';
+import * as board from './board.js?v=20261208c';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -18,7 +18,7 @@ let stage = null;
 const today = etDateKey();
 const S = {
   mode: 'daily', inning: null, idx: 0, results: [], phase: 'idle',
-  crossAt: 0, timer: null, advanceTimer: null, lastBatter: -1,
+  crossAt: 0, timer: null, pitchToken: 0, menuOpen: false, paused: false, menuPending: false, advanceTimer: null, lastBatter: -1,
 };
 
 // ---------- boot ----------
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208b');
+    const { Stage } = await import('./scene/stage.js?v=20261208c');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -64,10 +64,7 @@ async function boot() {
 
 let guideOn = !!store.get('cl:guide');
 function syncGuide() {
-  for (const id of ['btn-guide', 'btn-guide2']) {
-    $(id).setAttribute('aria-pressed', guideOn);
-    $(id).querySelector('b').textContent = guideOn ? 'On' : 'Off';
-  }
+  $('btn-guide').setAttribute('aria-pressed', guideOn);
   if (stage) stage.setGuide(guideOn);
 }
 function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syncGuide(); }
@@ -75,15 +72,19 @@ function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syn
 // Optional pitch framing: the catcher sometimes moves the mitt after the catch to fool you.
 let framingOn = !!store.get('cl:framing');
 function syncFraming() {
-  for (const id of ['btn-framing', 'btn-framing2']) {
-    $(id).setAttribute('aria-pressed', framingOn);
-    $(id).querySelector('b').textContent = framingOn ? 'On' : 'Off';
-  }
+  $('btn-framing').setAttribute('aria-pressed', framingOn);
+  const locked = inningLive();
+  $('btn-framing').classList.toggle('locked', locked);
+  $('framing-sub').textContent = locked ? 'Locked until this inning ends, so your score uses one setting' : 'Catcher tries to fool you on close pitches';
   if (stage) stage.setFraming(framingOn);
+}
+// an inning is under way (pitches left and the game screen is up)
+function inningLive() {
+  return !!S.inning && !$('hud').classList.contains('hidden') && S.idx < S.inning.pitches.length && S.phase !== 'done';
 }
 function toggleFraming() {
   // locked mid-inning, so a score always reflects one setting
-  if (['delivery', 'await', 'feedback'].includes(S.phase)) { toast('Change framing between innings'); return; }
+  if (inningLive()) { toast('Change framing between innings'); return; }
   framingOn = !framingOn; store.set('cl:framing', framingOn); syncFraming();
 }
 
@@ -105,13 +106,67 @@ function renderStreakChip(playedToday) {
       : '🔥 Play every day to build a streak';
 }
 
-function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); }
+function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); $('set-sound').setAttribute('aria-pressed', !sound.muted); }
+function toggleSound() { sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn(); }
+
+// ---------- pause + settings ----------
+// Opening the menu mid-inning pauses the game. To keep calls fair, a pitch that's already been
+// released finishes first (the menu opens right after you call it); before release the pitch is
+// simply held and thrown fresh when you resume.
+function openMenu() {
+  if (S.menuOpen) return;
+  const live = inningLive();
+  if (live && (S.phase === 'await' || (S.phase === 'delivery' && stage && stage.flight && stage.flight.t >= 0))) {
+    S.menuPending = true;
+    toast('Menu opens after this pitch');
+    return;
+  }
+  S.menuOpen = true;
+  S.paused = false;
+  if (live && (S.phase === 'delivery' || S.phase === 'idle' || S.phase === 'starting')) {
+    S.paused = 'pitch';
+    S.phase = 'paused';
+    S.pitchToken++;
+    if (stage) stage.endPitch();
+    hide('controls');
+  } else if (live && S.phase === 'feedback') {
+    S.paused = 'feedback';
+    S.phase = 'paused';
+  }
+  $('settings-title').textContent = S.paused ? 'Paused' : 'Settings';
+  $('btn-resume').classList.toggle('hidden', !S.paused);
+  $('btn-quit').classList.toggle('hidden', !S.paused);
+  $('btn-quit').textContent = S.mode === 'daily' ? 'Leave this inning (your calls so far are saved)' : 'Quit practice inning';
+  $('settings-note').classList.toggle('hidden', !S.paused);
+  $('settings-note').textContent = S.paused ? `Pitch ${Math.min(S.idx + 1, S.inning.pitches.length)} of ${S.inning.pitches.length} · take your time` : '';
+  syncSoundBtn(); syncGuide(); syncFraming();
+  show('settings');
+}
+function closeMenu() {
+  hide('settings'); hide('help');
+  S.menuOpen = false;
+  const how = S.paused; S.paused = false;
+  if (how === 'pitch') { S.phase = 'idle'; show('controls'); setTimeout(nextPitch, 500); }
+  else if (how === 'feedback') { S.phase = 'feedback'; }
+}
+function quitInning() {
+  hide('settings'); hide('help');
+  S.menuOpen = false; S.paused = false; S.menuPending = false;
+  S.pitchToken++;
+  clearTimeout(S.timer);
+  S.phase = 'idle';
+  if (stage) stage.endPitch();
+  for (const id of ['hud', 'controls', 'feedback', 'banner', 'btn-next', 'btn-replay']) hide(id);
+  show('intro');
+  syncFraming();
+}
 
 // ---------- game flow ----------
 function startGame(mode) {
   sound.init();
   sound.unlockVoice();
   S.mode = mode;
+  S.phase = 'starting'; S.menuPending = false; S.paused = false; S.pitchToken++;
   const key = mode === 'daily' ? today : 'practice-' + Date.now();
   S.inning = generateInning(key);
   S.idx = 0; S.results = []; S.lastBatter = -1;
@@ -134,6 +189,7 @@ function startGame(mode) {
 
 function nextPitch() {
   clearTimeout(S.advanceTimer);
+  if (S.menuOpen) { S.paused = 'pitch'; S.phase = 'paused'; return; } // resumes when the menu closes
   hide('feedback'); hide('banner'); hide('btn-next'); hide('btn-replay'); show('matchup'); show('controls');
   S.replaying = false;
   stage.endPitch();
@@ -148,7 +204,8 @@ function nextPitch() {
   }
   renderCount();
   S.phase = 'delivery';
-  setTimeout(() => { if (S.phase === 'delivery') stage.throwPitch(p); }, delay);
+  const token = ++S.pitchToken;
+  setTimeout(() => { if (S.phase === 'delivery' && token === S.pitchToken) stage.throwPitch(p); }, delay);
 }
 
 function onCross() {
@@ -184,6 +241,7 @@ function makeCall(call) {
   show('btn-next');
   show('btn-replay');
   playCallSound(p, call, r, prev);
+  if (S.menuPending) { S.menuPending = false; setTimeout(openMenu, 700); }
 }
 
 // A correct strike-three call gets the umpire's voice instead of the chime (a different call for each out).
@@ -707,14 +765,22 @@ $('btn-remind').addEventListener('click', openRemind);
 $('remind-close').addEventListener('click', () => hide('remind'));
 $('remind-form').addEventListener('submit', saveRemind);
 document.querySelectorAll('#remind .chip').forEach((c) => c.addEventListener('click', () => { calTime = c.dataset.t; syncCal(); }));
-$('btn-help').addEventListener('click', () => show('help'));
+$('btn-menu').addEventListener('click', openMenu);
+$('btn-settings-intro').addEventListener('click', openMenu);
+$('btn-gear').addEventListener('click', openMenu);
+$('btn-settings-results').addEventListener('click', openMenu);
+$('btn-resume').addEventListener('click', closeMenu);
+$('btn-settings-close').addEventListener('click', closeMenu);
+$('btn-quit').addEventListener('click', quitInning);
+$('set-help').addEventListener('click', () => show('help'));
+$('set-sound').addEventListener('click', toggleSound);
+// switching apps mid-inning pauses before the next pitch is released
+document.addEventListener('visibilitychange', () => { if (document.hidden && inningLive() && !S.menuOpen) openMenu(); });
 $('share-native').addEventListener('click', shareNative);
 $('share-copy').addEventListener('click', copyShareLink);
 $('share-close').addEventListener('click', () => hide('share-sheet'));
 $('btn-guide').addEventListener('click', toggleGuide);
-$('btn-guide2').addEventListener('click', toggleGuide);
 $('btn-framing').addEventListener('click', toggleFraming);
-$('btn-framing2').addEventListener('click', toggleFraming);
 $('btn-help-close').addEventListener('click', () => hide('help'));
 $('btn-board').addEventListener('click', openBoard);
 $('btn-board-intro').addEventListener('click', openBoard);
@@ -723,10 +789,12 @@ document.querySelectorAll('#board .tab').forEach((t) => t.addEventListener('clic
 $('board-edit').addEventListener('click', () => { hide('board-edit'); openClaim('board-claim-slot', 'Change how your name shows on the board.'); });
 $('claim').addEventListener('submit', saveClaim);
 $('claim-later').addEventListener('click', () => { store.set('cl:claim-later', today); hide('claim'); });
-$('btn-sound').addEventListener('click', () => { sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn(); });
+$('btn-sound').addEventListener('click', toggleSound);
 window.addEventListener('keydown', (e) => {
   if (e.repeat || (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return;
   const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'p') { if (S.menuOpen) closeMenu(); else if (inningLive() || k === 'escape') openMenu(); return; }
+  if (S.menuOpen) return;
   if (k === 'arrowleft' || k === 'b') makeCall('B');
   else if (k === 'arrowright' || k === 's') makeCall('S');
   else if ((k === 'enter' || k === ' ') && S.phase === 'feedback') nextPitch();

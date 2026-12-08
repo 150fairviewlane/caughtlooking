@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#2a1307" />
-  <meta name="description" content="You're the ump. Call balls and strikes on today's half-inning. A new inning every day." />
-  <title>Caught Looking — Daily Umpire Game</title>
+  <meta name="description" content="Caught Looking is a free daily baseball umpire game. Call balls and strikes on today's half-inning, scored on accuracy and speed. Same pitches for everyone, new inning every day." />
+  <title>Caught Looking — Free Daily Baseball Umpire Game</title>
   <link rel="canonical" href="https://caughtlookinggame.com/" />
   <meta property="og:title" content="Caught Looking — the daily umpire game" />
   <meta property="og:description" content="You're behind the plate. Call balls and strikes on today's half-inning." />
@@ -18,7 +18,10 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bungee@5/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
-  <link rel="stylesheet" href="styles.css?v=20261208b" />
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Caught Looking", "url": "https://caughtlookinggame.com/"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Caught Looking", "url": "https://caughtlookinggame.com/", "description": "A free daily baseball umpire game. You're behind the plate for one half-inning a day: call every pitch a ball or a strike, scored on accuracy and speed. Same pitches for everyone; a new inning every day at midnight Eastern.", "applicationCategory": "GameApplication", "genre": ["Sports", "Baseball", "Daily puzzle"], "gamePlatform": "Web browser", "operatingSystem": "Any (web browser)", "playMode": "SinglePlayer", "isAccessibleForFree": true, "inLanguage": "en", "image": "https://caughtlookinggame.com/assets/og-image.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+  <link rel="sitemap" type="application/xml" href="sitemap.xml" />
+  <link rel="stylesheet" href="styles.css?v=20261208c" />
   <script type="importmap">
     {
       "imports": {
@@ -38,7 +41,9 @@
         <button id="btn-sound" class="icon-btn" aria-label="Sound on/off">
           <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
         </button>
-        <button id="btn-help" class="icon-btn" aria-label="How to play">?</button>
+        <button id="btn-menu" class="icon-btn menu-btn" aria-label="Pause and settings">
+          <svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
+        </button>
       </div>
     </div>
     <div class="count-wrap">
@@ -80,6 +85,8 @@
 
   <section id="intro" class="sheet">
     <div class="card intro-card">
+      <button id="btn-gear" class="gear-btn" aria-label="Settings">⚙️</button>
+      <h1 class="sr-only">Caught Looking: the free daily baseball umpire game</h1>
       <img class="logo-img" src="assets/logo.png" alt="Caught Looking" width="640" height="640" />
       <p class="tag">You're behind the plate. Call today's half-inning.</p>
       <div class="daily-badge" aria-label="Today's daily inning">
@@ -98,11 +105,9 @@
       <button id="btn-play" class="primary">PLAY BALL</button>
       <button id="btn-practice" class="link">Warm up with a practice inning</button>
       <button id="btn-board-intro" class="link board-link hidden">🏆 See today’s leaderboard</button>
-      <div class="toggle-row">
-        <button id="btn-guide" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
-        <button id="btn-framing" class="toggle" aria-pressed="false">Pitch framing: <b>Off</b></button>
-      </div>
+      <button id="btn-settings-intro" class="settings-link">⚙️ Settings &amp; how to play</button>
       <p id="loading" class="loading">Building the ballpark…</p>
+      <nav class="intro-links" aria-label="About the game"><a href="how-to-play.html">How to play</a> · <a href="faq.html">FAQ</a> · <a href="about.html">About</a> · <a href="privacy.html">Privacy</a></nav>
     </div>
   </section>
 
@@ -147,6 +152,7 @@
         <ol id="res-list"></ol>
       </details>
       <button id="btn-again" class="link">Play a practice inning</button>
+      <button id="btn-settings-results" class="settings-link">⚙️ Settings &amp; info</button>
     </div>
   </section>
 
@@ -158,10 +164,31 @@
       <p><b>Scoring.</b> Up to 10 points a pitch: right call (6), speed (up to 2.5), and a bonus for tough pitches on the edge (up to 1.5).</p>
       <p><b>Keys:</b> ← / B for ball, → / S for strike, Enter for next, R for a slow-motion replay.</p>
       <p><b>Zone guide</b> shows a faint outline of the strike zone during pitches. Great for learning; your share card will note it was on.</p>
-      <button id="btn-guide2" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
-      <p><b>Pitch framing</b> (optional challenge). The catcher sometimes sneaks the mitt back toward the zone after a close ball, or clumsily drags a close strike out of it. Call where the ball <i>crossed the plate</i>, not where the mitt ends up. The replay marks where he moved it with a yellow ring. You can switch it between innings.</p>
-      <button id="btn-framing2" class="toggle" aria-pressed="false">Pitch framing: <b>Off</b></button>
+      <p><b>Pitch framing</b> (optional challenge). The catcher sometimes sneaks the mitt back toward the zone after a close ball, or clumsily drags a close strike out of it. Call where the ball <i>crossed the plate</i>, not where the mitt ends up. The replay marks where he moved it with a yellow ring.</p>
+      <p>Turn both on or off in <b>Settings</b>. <a href="how-to-play.html">Full guide, ranks and tips →</a></p>
       <button class="primary" id="btn-help-close">GOT IT</button>
+    </div>
+  </section>
+
+  <section id="settings" class="sheet hidden" aria-label="Settings">
+    <div class="card settings-card">
+      <h2 id="settings-title">Settings</h2>
+      <p id="settings-note" class="settings-note hidden"></p>
+      <button id="btn-resume" class="primary hidden">RESUME ▶</button>
+      <div class="set-list">
+        <button id="set-sound" class="set-row" aria-pressed="true"><span><b>Sound</b><small>Crowd, mitt pop and the ump’s calls</small></span><i class="sw"></i></button>
+        <button id="btn-guide" class="set-row" aria-pressed="false"><span><b>Zone guide</b><small>Faint strike-zone outline while you play</small></span><i class="sw"></i></button>
+        <button id="btn-framing" class="set-row" aria-pressed="false"><span><b>Pitch framing</b><small id="framing-sub">Catcher tries to fool you on close pitches</small></span><i class="sw"></i></button>
+      </div>
+      <div class="info-list">
+        <button id="set-help" class="info-row">📘 Quick rules</button>
+        <a class="info-row" href="how-to-play.html">🧢 How to play</a>
+        <a class="info-row" href="faq.html">❓ FAQ</a>
+        <a class="info-row" href="about.html">⚾ About</a>
+        <a class="info-row" href="privacy.html">🔒 Privacy</a>
+      </div>
+      <button id="btn-quit" class="link hidden">Leave this inning (progress is saved)</button>
+      <button id="btn-settings-close" class="link">Close</button>
     </div>
   </section>
 
@@ -237,6 +264,6 @@
   </form>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261208b"></script>
+  <script type="module" src="src/main.js?v=20261208c"></script>
 </body>
 </html>
