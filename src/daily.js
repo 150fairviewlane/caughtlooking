@@ -199,7 +199,7 @@ export function generateInning(key) {
   throw new Error('Could not build inning');
 }
 
-// Optional pitch framing. Uses its own random stream so turning it on never changes
+// Pitch framing (always on). Uses its own random stream so tuning it never changes
 // the day's pitches; it only decides what the catcher does with the mitt after close pitches.
 // frame = { kind, dx, dy } in meters: how far the mitt moves after the catch.
 //   'frame': close ball pulled toward the zone (sell it as a strike)      - a trick
@@ -207,42 +207,44 @@ export function generateInning(key) {
 //   'stick': close strike pulled deeper into the zone (keeps it a strike)  - honest
 //   'drift': close ball allowed to drift farther out                       - honest
 // The honest moves mean the mitt's direction never gives the call away.
+const MIN_TRICKS = 3; // every inning has at least this many real framing attempts
 function addFraming(key, batters, pitches) {
   const rng = makeRng(key + ':framing');
-  for (const p of pitches) {
+  // unit vector from the ball to the nearest zone edge, pointing out of the zone, plus the distance
+  const outward = (p) => {
     const zone = zoneFor(batters[p.batter].height);
     const L = -zone.half - BALL_R, R = zone.half + BALL_R, B = zone.bottom - BALL_R, T = zone.top + BALL_R;
-    const roll = rng(), amt = rng();
-    // unit vector from the ball to the nearest edge, pointing out of the zone
-    const outward = () => {
-      if (p.call === 'B') {
-        const nx = Math.min(R, Math.max(L, p.x)), ny = Math.min(T, Math.max(B, p.y));
-        const dx = p.x - nx, dy = p.y - ny, d = Math.hypot(dx, dy) || 1;
-        return [dx / d, dy / d, d];
-      }
-      const [d, ux, uy] = [[p.x - L, -1, 0], [R - p.x, 1, 0], [p.y - B, 0, -1], [T - p.y, 0, 1]].sort((a, b) => a[0] - b[0])[0];
-      return [ux, uy, d];
-    };
-    if (p.call === 'B' && p.edgeIn > -4.5) {
-      const [ux, uy, d] = outward();
-      if (roll < 0.5) {
-        const pull = Math.min(0.11, d + 0.015 + amt * 0.025);
-        p.frame = { kind: 'frame', dx: -ux * pull, dy: -uy * pull };
-      } else if (roll < 0.64) {
-        const push = 0.02 + amt * 0.025;
-        p.frame = { kind: 'drift', dx: ux * push, dy: uy * push };
-      }
-    } else if (p.call === 'S' && p.edgeIn < 3) {
-      const [ux, uy, d] = outward();
-      if (roll < 0.36) {
-        const pull = 0.025 + amt * 0.03;
-        p.frame = { kind: 'stick', dx: -ux * pull, dy: -uy * pull };
-      } else if (roll < 0.52) {
-        const push = Math.min(0.1, d + 0.03 + amt * 0.03);
-        p.frame = { kind: 'stab', dx: ux * push, dy: uy * push };
-      }
+    if (p.call === 'B') {
+      const nx = Math.min(R, Math.max(L, p.x)), ny = Math.min(T, Math.max(B, p.y));
+      const dx = p.x - nx, dy = p.y - ny, d = Math.hypot(dx, dy) || 1;
+      return [dx / d, dy / d, d];
     }
+    const [d, ux, uy] = [[p.x - L, -1, 0], [R - p.x, 1, 0], [p.y - B, 0, -1], [T - p.y, 0, 1]].sort((a, b) => a[0] - b[0])[0];
+    return [ux, uy, d];
+  };
+  const trick = (p, amt) => {
+    const [ux, uy, d] = outward(p);
+    if (p.call === 'B') { const pull = Math.min(0.11, d + 0.015 + amt * 0.025); p.frame = { kind: 'frame', dx: -ux * pull, dy: -uy * pull }; }
+    else { const push = Math.min(0.1, d + 0.03 + amt * 0.03); p.frame = { kind: 'stab', dx: ux * push, dy: uy * push }; }
+  };
+  const honest = (p, amt) => {
+    const [ux, uy] = outward(p), m = 0.04 + amt * 0.03; // 1.6 to 2.8 inches, big enough to see
+    p.frame = p.call === 'B' ? { kind: 'drift', dx: ux * m, dy: uy * m } : { kind: 'stick', dx: -ux * m, dy: -uy * m };
+  };
+  for (const p of pitches) {
+    const roll = rng(), amt = rng();
+    p.amt = amt;
+    const close = p.call === 'B' ? p.edgeIn > -4.5 : p.edgeIn < 3;
+    if (!close) continue;
+    if (p.call === 'B') { if (roll < 0.5) trick(p, amt); else if (roll < 0.66) honest(p, amt); }
+    else { if (roll < 0.36) honest(p, amt); else if (roll < 0.54) trick(p, amt); }
   }
+  // make sure the catcher actually tries something every inning: top up with the closest pitches
+  let n = pitches.filter((p) => p.frame && (p.frame.kind === 'frame' || p.frame.kind === 'stab')).length;
+  const spare = pitches.filter((p) => !p.frame || p.frame.kind === 'drift' || p.frame.kind === 'stick')
+    .sort((a, b) => Math.abs(a.edgeIn) - Math.abs(b.edgeIn));
+  for (const p of spare) { if (n >= MIN_TRICKS) break; trick(p, p.amt); n++; }
+  for (const p of pitches) delete p.amt;
 }
 
 // Walk-the-bases bookkeeping using the TRUE calls.
