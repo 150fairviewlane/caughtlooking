@@ -4,10 +4,11 @@ export class Sound {
 
   init() {
     this.unlockSession();
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') { this.ctx.resume().catch(() => {}); this.kick(); } return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    this.kick();
     // iPad/iPhone can pause the sound when the app is switched away; wake it on return
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
@@ -21,6 +22,15 @@ export class Sound {
     this.loadSamples();
     // warm up the speech voices list (some browsers load it lazily)
     if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } catch { /* ignore */ } }
+  }
+
+  // Older iPads only start web sound once a sound is actually started inside a tap, so play one silent sample
+  kick() {
+    try {
+      const b = this.ctx.createBuffer(1, 1, 22050);
+      const src = this.ctx.createBufferSource(); src.buffer = b; src.connect(this.ctx.destination); src.start(0);
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    } catch { /* ignore */ }
   }
 
   // On iPhone/iPad, web sounds obey the Silent switch / Silent Mode, so the game was mute in Safari even with

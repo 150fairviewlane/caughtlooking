@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208k';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208k';
-import { Sound } from './audio.js?v=20261208k';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208k';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208k';
-import * as board from './board.js?v=20261208k';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208l';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208l';
+import { Sound } from './audio.js?v=20261208l';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208l';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208l';
+import * as board from './board.js?v=20261208l';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208k');
+    const { Stage } = await import('./scene/stage.js?v=20261208l');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -96,7 +96,15 @@ function renderStreakChip(playedToday) {
 }
 
 function syncSoundBtn() { $('btn-sound').classList.toggle('muted', sound.muted); $('set-sound').setAttribute('aria-pressed', !sound.muted); }
-function toggleSound() { sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn(); }
+function toggleSound() {
+  sound.init(); sound.setMuted(!sound.muted); store.set('cl:muted', sound.muted); syncSoundBtn();
+  if (!sound.muted) sound.good(); // a quick chime so you can hear that sound works
+}
+// Any tap or key anywhere wakes the sound (iPad only allows it to start from a real tap, and some taps
+// on the game buttons happen on pointerdown, which iPad doesn't count)
+for (const ev of ['touchend', 'click', 'keydown']) {
+  document.addEventListener(ev, () => { if (sound.ctx) sound.init(); }, { capture: true, passive: true });
+}
 
 // ---------- pause + settings ----------
 // Opening the menu mid-inning pauses the game. To keep calls fair, a pitch that's already been
