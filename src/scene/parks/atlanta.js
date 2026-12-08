@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polar, S2, FT, seeded, strip, offset, pathNormals, resample } from '../park.js?v=20261208f';
-import { ScoreboardTexture } from '../textures.js?v=20261208f';
+import { polar, S2, FT, seeded, strip, offset, pathNormals, resample } from '../park.js?v=20261208g';
+import { ScoreboardTexture } from '../textures.js?v=20261208g';
 
 // "Atlanta" park, matched to a photo of the real park from behind home plate: a three-deck grandstand with a big roof that
 // wraps from behind home into right field (with a glass club under the outfield seats), low bleachers in left field backed by
@@ -20,6 +20,7 @@ export const ATLANTA = {
   colors: { seat: '#1d5a3b', pad: '#1b3a33' },
   field: { clay: '#b3613b', track: '#8f5537' },
   skyline: false,
+  trees: false, // open sky beyond center field, as in the reference photo
   build(P) {
     bowl(P);
     rightFieldStand(P);
@@ -50,7 +51,7 @@ export function bowl(P) {
     { inset: 0, depth: 15, h0: 1.5, rise: 7.5, fascia: 1.5 },
     { inset: 10, depth: 10, h0: 13.5, rise: 6 },
     { inset: 16, depth: 17, h0: 22, rise: 12.5 },
-  ], { canopy: { inset: 18, depth: 24, h: 40, lift: 4, range: [i0, i1] }, seed: 3 });
+  ], { canopy: { inset: 13, depth: 24, h: 42, lift: -3.5, band: 3.4, range: [i0, i1] }, seed: 3 });
 }
 
 // Three decks wrapping the right-field pole out to right-center under one big roof, with a glass club at field level.
@@ -61,7 +62,7 @@ export function rightFieldStand(P) {
     { inset: 0, depth: 13, h0: 5.4, rise: 6.5, fascia: 5.4 },
     { inset: 9, depth: 10, h0: 15.5, rise: 6 },
     { inset: 15, depth: 17, h0: 24, rise: 12.5 },
-  ], { canopy: { inset: 15, depth: 25, h: 42, lift: 4.5 }, seed: 11 });
+  ], { canopy: { inset: 10, depth: 26, h: 44, lift: -4, band: 3.4 }, seed: 11 });
   // the club under the outfield seats: a long glass front with a red band above it
   const club = [];
   for (let d = 22; d >= 9; d -= 1) club.push(at(P, d, 1.55));
@@ -77,7 +78,7 @@ export function rightFieldStand(P) {
 export function leftFieldBleachers(P) {
   const path = [];
   for (let d = -9; d >= -45; d -= 2) path.push(at(P, d, 0.9));
-  const D = 20, F = 21, TOP = 23;
+  const D = 20, F = 21, TOP = 24;
   P.tieredStand(path, [{ inset: 0, depth: D, h0: 2.6, rise: 9.5, fascia: 2.6 }], { seed: 17, crowd: 0.9 });
   const n = pathNormals(path);
   const front = offset(path, n, F), back = offset(path, n, F + 10);
@@ -89,32 +90,45 @@ export function leftFieldBleachers(P) {
   const corn = offset(path, n, F - 0.35);
   add(P, strip(corn, TOP - 0.6, corn, TOP + 0.5), P.m.cap).material.side = THREE.DoubleSide;
   // arches: dark openings into the concourse, all along the facade
-  const arch = new THREE.Shape(); const w = 5.2, h = 6.4;
+  const arch = new THREE.Shape(); const w = 6.4, h = 6.0;
   arch.moveTo(-w / 2, 0); arch.lineTo(-w / 2, h - w / 2); arch.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); arch.lineTo(w / 2, 0); arch.lineTo(-w / 2, 0);
   const dark = new THREE.MeshBasicMaterial({ color: '#1c1714' });
   const ag = [];
-  for (const [x, z] of resample(offset(path, n, F - 0.06), 7.4).slice(1)) {
+  for (const [x, z] of resample(offset(path, n, F - 0.06), 8.6).slice(1)) {
     const g = new THREE.ShapeGeometry(arch, 8);
-    g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-x, -z))); g.translate(x, 15.3, z); ag.push(g);
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-x, -z))); g.translate(x, 15.35, z); ag.push(g);
   }
   P.root.add(new THREE.Mesh(mergeGeometries(ag), dark));
-  // covered terrace on the arcade roof (left of the video board), with fans under it
-  const tp = path.filter((_, i) => { const d = -9 - i * 2; return d <= -23 && d >= -35; });
+  // covered pavilion on the arcade roof, between the left-corner upper deck and the video board, with fans under it
+  const tp = path.filter((_, i) => { const d = -9 - i * 2; return d <= -29 && d >= -37; });
   const tn = pathNormals(tp);
-  const roof = new THREE.Mesh(strip(offset(tp, tn, F + 0.5), TOP + 6, offset(tp, tn, F + 9), TOP + 6.6), P.m.steel); roof.material.side = THREE.DoubleSide; P.root.add(roof);
+  const shingle = new THREE.MeshStandardMaterial({ color: '#6e5c4a', roughness: 0.9, side: THREE.DoubleSide });
+  const E = TOP + 4.6, R = TOP + 7.2;
+  add(P, strip(offset(tp, tn, F - 1), E, offset(tp, tn, F + 5), R), shingle);
+  add(P, strip(offset(tp, tn, F + 5), R, offset(tp, tn, F + 11), E), shingle);
+  const eave = offset(tp, tn, F - 1.05);
+  add(P, strip(eave, E - 0.7, eave, E), P.m.wood).material.side = THREE.DoubleSide;
+  for (const i of [0, tp.length - 1]) { // gable ends
+    const a = offset([tp[i]], [tn[i]], F - 1)[0], m = offset([tp[i]], [tn[i]], F + 5)[0], c = offset([tp[i]], [tn[i]], F + 11)[0];
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], E, a[1], m[0], R, m[1], c[0], E, c[1]], 3)); g.computeVertexNormals();
+    add(P, g, shingle);
+  }
   const posts = [];
-  for (const k of [1, 8.5]) for (const [x, z] of resample(offset(tp, tn, F + k), 6)) { const g = new THREE.BoxGeometry(0.35, 6, 0.35); g.translate(x, TOP + 3, z); posts.push(g); }
-  P.root.add(new THREE.Mesh(mergeGeometries(posts), P.m.steelLight));
+  for (const k of [0, 10]) for (const [x, z] of resample(offset(tp, tn, F + k), 4.5)) { const g = new THREE.BoxGeometry(0.4, E - TOP, 0.4); g.translate(x, TOP + (E - TOP) / 2, z); posts.push(g); }
+  P.root.add(new THREE.Mesh(mergeGeometries(posts), P.m.wood));
+  const railPts = offset(path, n, F - 0.5);
+  add(P, strip(railPts, TOP + 0.5, railPts, TOP + 1.3), new THREE.MeshStandardMaterial({ color: '#1b1f22', transparent: true, opacity: 0.6, side: THREE.DoubleSide }));
   const ppl = []; const r = seeded(23);
-  for (const k of [1.6, 2.6, 3.6]) for (const [x, z, yaw] of resample(offset(tp, tn, F + k), 0.8)) if (r() < 0.7) ppl.push([x, TOP, z, yaw, 0]);
+  for (const k of [0.6, 1.6, 2.6, 3.6]) for (const [x, z, yaw] of resample(offset(tp, tn, F + k), 0.75)) if (r() < 0.75) ppl.push([x, TOP, z, yaw, 0]);
+  for (const [x, z, yaw] of resample(offset(path, n, F + 0.4), 1.1)) if (r() < 0.45) ppl.push([x, TOP, z, yaw, 0]);
   P.addCrowd(ppl, 23);
-  flagpole(P, ...at(P, -38, F + 3), TOP, 9);
+  flagpole(P, ...at(P, -33, F + 12), TOP, 12);
 }
 
 // Upper deck tucked into the left-field corner, above and behind the arcade.
 export function leftCornerUpper(P) {
   const path = [];
-  for (let d = -31; d >= -49; d -= 2) path.push(at(P, d, 22.5));
+  for (let d = -39; d >= -51; d -= 2) path.push(at(P, d, 22.5));
   P.tieredStand(path, [{ inset: 0, depth: 15, h0: 25, rise: 11, fascia: 4 }], { seed: 31 });
 }
 
@@ -145,15 +159,32 @@ export function centerField(P) {
   bb.updateMatrixWorld(true);
   const fp = new THREE.Vector3(-bw / 2 + 2, 0, -3).applyMatrix4(bb.matrixWorld);
   flagpole(P, fp.x, fp.z, bh + 1, 10);
-  // covered deck to the right of the batter's eye
-  const dk = new THREE.Group(); { const [x, z] = at(P, 11.5, 14); dk.position.set(x, 0, z); } faceHome(dk); P.root.add(dk);
-  const slab = new THREE.Mesh(new THREE.BoxGeometry(20, 0.8, 9), P.m.concrete); slab.position.set(0, 8.5, -4.5); dk.add(slab);
-  const under = new THREE.Mesh(new THREE.BoxGeometry(19, 8.5, 7), green); under.position.set(0, 4.25, -5); dk.add(under);
-  const rf = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 11), P.m.steel); rf.position.set(0, 14, -4.5); dk.add(rf);
-  for (const px of [-10, -3.3, 3.3, 10]) for (const pz of [-0.3, -8.7]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.5, 0.3), P.m.steelLight); p.position.set(px, 11.6, pz); dk.add(p); }
-  dk.updateMatrixWorld(true);
+  // two-tier covered deck on top of the batter's-eye building (right half), with a small light array beside it
+  const roofMat = P.m.steel, postMat = P.m.steelLight;
+  const box3 = (w, h, d, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); be.add(o); return o; };
+  const tiers = [{ x0: -1, x1: 20, z0: -0.6, z1: -10, y: H, top: H + 4.4 }, { x0: 3.5, x1: 17, z0: -3.2, z1: -10, y: H + 4.9, top: H + 8.9 }];
+  tiers.forEach((t, k) => {
+    const w = t.x1 - t.x0, cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, d = t.z0 - t.z1;
+    if (k) box3(w, 0.5, d, cx, t.y - 0.25, cz, P.m.concrete); // floor of the upper tier
+    else if (t.x1 > W / 2) box3(t.x1 - W / 2, H, 10, (W / 2 + t.x1) / 2, H / 2, -5, green); // the part that overhangs the building
+    box3(w + 1.2, 0.35, d + 1.2, cx, t.top, cz, roofMat);
+    box3(w + 1.4, 0.8, 0.25, cx, t.top - 0.25, t.z0 + 0.65, roofMat); // fascia
+    for (let px = t.x0; px <= t.x1 + 0.01; px += w / Math.max(1, Math.round(w / 5))) for (const pz of [t.z0, t.z1]) box3(0.22, t.top - t.y, 0.22, px, (t.y + t.top) / 2, pz, postMat);
+    const rail = box3(w, 1.0, 0.08, cx, t.y + 0.55, t.z0, new THREE.MeshStandardMaterial({ color: '#1b1f22', transparent: true, opacity: 0.55 }));
+    void rail;
+  });
+  // small light pole with a flood array, just right of the decks
+  box3(0.5, 27, 0.5, 22.5, 13.5, -7, postMat);
+  box3(5.2, 3.0, 0.4, 22.5, 27.6, -6.6, roofMat);
+  be.updateMatrixWorld(true);
+  for (const lx of [-1.3, 1.3]) { const v = new THREE.Vector3(22.5 + lx, 27.6, -6.25).applyMatrix4(be.matrixWorld); P.lightBank(v.x, v.y, v.z); }
   const ppl = []; const r = seeded(37);
-  for (let i = 0; i < 30; i++) { const v = new THREE.Vector3(-9 + r() * 18, 8.9, -1 - r() * 6).applyMatrix4(dk.matrixWorld); ppl.push([v.x, v.y, v.z, dk.rotation.y - Math.PI / 2, 0]); }
+  tiers.forEach((t, k) => {
+    for (let i = 0; i < (k ? 26 : 40); i++) {
+      const v = new THREE.Vector3(t.x0 + 0.6 + r() * (t.x1 - t.x0 - 1.2), t.y, t.z0 - 0.7 - r() * 2.4).applyMatrix4(be.matrixWorld);
+      ppl.push([v.x, v.y, v.z, be.rotation.y - Math.PI / 2, 0]);
+    }
+  });
   P.addCrowd(ppl, 37);
 }
 

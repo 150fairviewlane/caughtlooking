@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   fieldLayoutTexture, FIELD_RECT, stoneTexture, glowTexture, windowTextures,
-} from './textures.js?v=20261208f';
+} from './textures.js?v=20261208g';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;
@@ -127,7 +127,7 @@ export class Park {
     this.foulPoles();
     cfg.build(this);
     if (cfg.skyline !== false) this.skyline();
-    this.trees();
+    if (cfg.trees !== false) this.trees();
     this.hills();
   }
 
@@ -150,6 +150,8 @@ export class Park {
       pad: new THREE.MeshStandardMaterial({ color: c.pad || '#1e3b33', roughness: 0.75 }),
       cap: new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.6 }),
       steel: new THREE.MeshStandardMaterial({ color: '#2a3236', roughness: 0.45, metalness: 0.6 }),
+      roof: new THREE.MeshStandardMaterial({ color: '#30373b', roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide }),
+      roofEdge: new THREE.MeshStandardMaterial({ color: '#262c30', roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide }),
       steelLight: new THREE.MeshStandardMaterial({ color: '#8e9aa0', roughness: 0.4, metalness: 0.7 }),
       seat: new THREE.MeshStandardMaterial({ color: c.seat || '#1f5a3a', roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.95 }),
@@ -336,11 +338,11 @@ export class Park {
     if (canopy) {
       if (canopy.range) { path = path.slice(canopy.range[0], canopy.range[1] + 1); n.splice(0, n.length, ...n.slice(canopy.range[0], canopy.range[1] + 1)); }
       const inner = offset(path, n, canopy.inset), outer = offset(path, n, canopy.inset + canopy.depth);
-      const roof = new THREE.Mesh(strip(inner, canopy.h, outer, canopy.h + canopy.lift), this.m.steel);
+      const roof = new THREE.Mesh(strip(inner, canopy.h, outer, canopy.h + canopy.lift), this.m.roof);
       roof.material.side = THREE.DoubleSide;
       this.root.add(roof);
       const edge = offset(path, n, canopy.inset - 0.2);
-      const band = new THREE.Mesh(strip(edge, canopy.h - 1.8, edge, canopy.h + 0.4), this.m.steelLight);
+      const band = new THREE.Mesh(strip(edge, canopy.h - (canopy.band ?? 1.8), edge, canopy.h + 0.4), this.m.roofEdge);
       band.material.side = THREE.DoubleSide;
       this.root.add(band);
       // columns

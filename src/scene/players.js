@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261208f';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261208g';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
