@@ -1,31 +1,36 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  detailTexture, fieldLayoutTexture, FIELD_RECT, brickTexture, stoneTexture, windowTextures,
-  glowTexture, cloudTexture, foliageTexture, ScoreboardTexture,
-} from './textures.js?v=20261207p';
+  fieldLayoutTexture, FIELD_RECT, stoneTexture, glowTexture, windowTextures,
+} from './textures.js?v=20261208a';
 
 export const FT = 0.3048;
-const S2 = Math.SQRT1_2;
-
-// Atlanta-style outfield: straight, angled wall segments. [angle from center (deg, - = left field), distance (ft)]
-const WALL = [[-45, 335], [-32, 372], [-20, 385], [-8, 402], [0, 400], [8, 402], [20, 375], [32, 350], [45, 325]];
-const WALL_H = [6, 8.7, 8.7, 8.7, 8.7, 8.7, 16, 16]; // feet; low wall in the left-field corner, tall brick in right
-
-export function wallFt(d) {
-  let i = WALL.findIndex(([dd]) => dd > d) - 1;
-  if (i < 0) i = d <= WALL[0][0] ? 0 : WALL.length - 2;
-  i = Math.min(i, WALL.length - 2);
-  const [d0, f0] = WALL[i], [d1, f1] = WALL[i + 1];
-  return f0 + (f1 - f0) * ((d - d0) / (d1 - d0));
-}
+export const S2 = Math.SQRT1_2;
 
 export function polar(deg, ft) {
   const a = THREE.MathUtils.degToRad(deg);
   return [Math.sin(a) * ft * FT, -Math.cos(a) * ft * FT];
 }
 
-function seeded(seed) {
+const ASSET = (f) => new URL('../../assets/' + f, import.meta.url).href;
+const texLoader = new THREE.TextureLoader();
+// Real CC0 photo textures (see CREDITS.md). Loaded once and shared.
+const texCache = new Map();
+export function photoTex(file, { srgb = true, repeat = 1 } = {}) {
+  const key = file + repeat;
+  if (texCache.has(key)) return texCache.get(key);
+  let done; const loaded = new Promise((r) => { done = r; });
+  const t = texLoader.load(ASSET('tex/' + file), done, undefined, done);
+  t.userData.loaded = loaded;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = 8;
+  t.repeat.set(repeat, repeat);
+  texCache.set(key, t);
+  return t;
+}
+
+export function seeded(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -36,7 +41,7 @@ function seeded(seed) {
 }
 
 // Normals pointing to the left of travel; callers order paths so "left" = away from the field.
-function pathNormals(path) {
+export function pathNormals(path) {
   return path.map((p, i) => {
     const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)];
     let tx = b[0] - a[0], tz = b[1] - a[1];
@@ -44,9 +49,9 @@ function pathNormals(path) {
     return [-tz, tx];
   });
 }
-const offset = (path, normals, d) => path.map((p, i) => [p[0] + normals[i][0] * d, p[1] + normals[i][1] * d]);
+export const offset = (path, normals, d) => path.map((p, i) => [p[0] + normals[i][0] * d, p[1] + normals[i][1] * d]);
 
-function resample(path, step) {
+export function resample(path, step) {
   const out = [];
   let carry = 0;
   for (let i = 0; i < path.length - 1; i++) {
@@ -60,7 +65,7 @@ function resample(path, step) {
 }
 
 // Quad strip between two polylines with per-vertex heights. Returns BufferGeometry with length-based UVs.
-function strip(a, ya, b, yb, uScale = 1, vScale = 1) {
+export function strip(a, ya, b, yb, uScale = 1, vScale = 1) {
   const pos = [], uv = [], idx = [];
   let acc = 0;
   for (let i = 0; i < a.length; i++) {
@@ -100,13 +105,18 @@ const FAN_SKIN = ['#8d5a3b', '#c58c64', '#e0ac85', '#6b4430', '#b37a55', '#f0c4a
 const SHIRTS = ['#f2efe8', '#f2efe8', '#e7542b', '#ff6a1f', '#1d6f72', '#2d4f8a', '#c9312c', '#f1c232', '#3e3e44', '#7d9c4a', '#ffffff', '#dfe7ee', '#b44a7a', '#25262b'];
 
 export class Park {
-  constructor(scene, renderer) {
+  // cfg: a park description from ./parks/ (walls, colours and a build() that adds the park's own structures)
+  constructor(scene, renderer, cfg) {
     this.scene = scene;
     this.renderer = renderer;
+    this.cfg = cfg;
     this.root = new THREE.Group();
     scene.add(this.root);
     this.crowdMats = [];
-    this.wallPts = WALL.map(([d, f]) => polar(d, f));
+    this.updaters = [];
+    this.wall = cfg.wall;
+    this.wallH = cfg.wallH;
+    this.wallPts = cfg.wall.map(([d, f]) => polar(d, f));
     this.mound = -60.5 * FT;
     const b = 90 * FT;
     this.bases = { first: [b * S2, -b * S2], second: [0, -b * S2 * 2], third: [-b * S2, -b * S2] };
@@ -115,51 +125,79 @@ export class Park {
     this.infieldDetails();
     this.outfieldWall();
     this.foulPoles();
-    this.bowl();
-    this.rightCenterSeats();
-    this.tower();
-    this.batterEye();
-    this.treehouse();
-    this.rightFieldHall();
-    this.scoreboardBuild();
-    this.skyline();
+    cfg.build(this);
+    if (cfg.skyline !== false) this.skyline();
     this.trees();
     this.hills();
-    this.clouds();
+  }
+
+  // wall distance (feet) at an angle from straight-away center field (degrees, - = left field)
+  wallFt(d) {
+    const W = this.wall;
+    let i = W.findIndex(([dd]) => dd > d) - 1;
+    if (i < 0) i = d <= W[0][0] ? 0 : W.length - 2;
+    i = Math.min(i, W.length - 2);
+    const [d0, f0] = W[i], [d1, f1] = W[i + 1];
+    return f0 + (f1 - f0) * ((d - d0) / (d1 - d0));
   }
 
   mats() {
-    const brick = brickTexture();
+    const c = this.cfg.colors || {};
+    const brickMap = photoTex('brick.jpg', { repeat: 1.8 }), brickN = photoTex('brick-n.jpg', { srgb: false, repeat: 1.8 });
     this.m = {
-      brick: new THREE.MeshStandardMaterial({ map: brick, roughness: 0.9 }),
+      brick: new THREE.MeshStandardMaterial({ map: brickMap, normalMap: brickN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.88, color: c.brickTint || '#ffffff' }),
       stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.85 }),
-      pad: new THREE.MeshStandardMaterial({ color: '#1e3b33', roughness: 0.75 }),
+      pad: new THREE.MeshStandardMaterial({ color: c.pad || '#1e3b33', roughness: 0.75 }),
       cap: new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.6 }),
       steel: new THREE.MeshStandardMaterial({ color: '#2a3236', roughness: 0.45, metalness: 0.6 }),
       steelLight: new THREE.MeshStandardMaterial({ color: '#8e9aa0', roughness: 0.4, metalness: 0.7 }),
-      seat: new THREE.MeshStandardMaterial({ color: '#1f5a3a', roughness: 0.7 }),
+      seat: new THREE.MeshStandardMaterial({ color: c.seat || '#1f5a3a', roughness: 0.7 }),
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.95 }),
       chalk: new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       wood: new THREE.MeshStandardMaterial({ color: '#8a5a36', roughness: 0.85 }),
       glass: new THREE.MeshStandardMaterial({ color: '#2b3f4f', roughness: 0.15, metalness: 0.4, emissive: '#ffb46b', emissiveIntensity: 0.35 }),
-      foliage: new THREE.MeshStandardMaterial({ map: foliageTexture(), roughness: 1 }),
+      foliage: new THREE.MeshStandardMaterial({ map: photoTex('grass.jpg', { repeat: 3 }), color: '#3f5a37', roughness: 1 }),
       lamp: new THREE.MeshBasicMaterial({ color: '#fff6e4' }),
     };
-    this.brickTex = brick;
   }
 
   ground() {
-    const layout = fieldLayoutTexture({ wall: this.wallPts, infield: { mound: this.mound, arcR: 95 * FT, bases: this.bases } });
-    const detail = detailTexture();
-    const mat = new THREE.MeshStandardMaterial({ map: layout, roughness: 0.92 });
+    const layout = fieldLayoutTexture({ wall: this.wallPts, infield: { mound: this.mound, arcR: 95 * FT, bases: this.bases }, colors: this.cfg.field });
+    const mat = new THREE.MeshStandardMaterial({ map: layout, roughness: 0.94 });
+    const u = {
+      grassMap: { value: photoTex('grass.jpg') }, grassN: { value: photoTex('grass-n.jpg', { srgb: false }) },
+      clayMap: { value: photoTex('clay.jpg') }, clayN: { value: photoTex('clay-n.jpg', { srgb: false }) },
+    };
+    // custom samplers only bind reliably after a recompile once the photos have arrived
+    Promise.all(Object.values(u).map((x) => x.value.userData.loaded)).then(() => { mat.needsUpdate = true; });
     mat.onBeforeCompile = (sh) => {
-      sh.uniforms.detailMap = { value: detail };
-      sh.fragmentShader = 'uniform sampler2D detailMap;\n' + sh.fragmentShader.replace(
+      Object.assign(sh.uniforms, u);
+      sh.vertexShader = 'varying vec2 vWXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = 'uniform sampler2D grassMap, grassN, clayMap, clayN;\nvarying vec2 vWXZ;\n' + sh.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         vec3 dt = texture2D(detailMap, vMapUv * 260.0).rgb;
-         vec3 dt2 = texture2D(detailMap, vMapUv * 37.0).rgb;
-         diffuseColor.rgb *= mix(vec3(1.0), dt * 1.7, 0.55) * mix(vec3(1.0), dt2 * 1.7, 0.35);`,
+         // real grass / clay photos add texture; the painted layout keeps the colours and the mow pattern
+         vec3 base = diffuseColor.rgb;
+         float dirt = smoothstep(0.015, 0.06, base.r - base.g);
+         float chalk = smoothstep(0.45, 0.6, min(base.r, min(base.g, base.b)));
+         vec2 wuv = vec2(vWXZ.x, -vWXZ.y);
+         vec3 gr = (texture2D(grassMap, wuv / 2.4).rgb * 0.6 + texture2D(grassMap, wuv / 11.0 + 0.37).rgb * 0.4) / vec3(0.0601, 0.1085, 0.0231);
+         vec3 cl = (texture2D(clayMap, wuv / 1.7).rgb * 0.65 + texture2D(clayMap, wuv / 7.3 + 0.21).rgb * 0.35) / vec3(0.1315, 0.0499, 0.0286);
+         gr = mix(vec3(dot(gr, vec3(0.33))), gr, 0.45);
+         cl = mix(vec3(dot(cl, vec3(0.33))), cl, 0.6);
+         float far = smoothstep(25.0, 140.0, length(vViewPosition));
+         vec3 det = mix(gr, cl, dirt);
+         diffuseColor.rgb *= mix(vec3(1.0), det, (1.0 - chalk) * mix(0.9, 0.45, far));`,
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           vec3 gn = texture2D(grassN, wuv / 2.4).xyz * 2.0 - 1.0;
+           vec3 cn = texture2D(clayN, wuv / 1.7).xyz * 2.0 - 1.0;
+           vec3 tn = mix(gn * vec3(0.7, 0.7, 1.0), cn, dirt);
+           tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), max(far, chalk)));
+           normal = normalize((viewMatrix * vec4(tn.x, tn.z, -tn.y, 0.0)).xyz);
+         }`,
       );
     };
     const size = FIELD_RECT.size;
@@ -170,7 +208,7 @@ export class Park {
     mesh.receiveShadow = true;
     this.root.add(mesh);
     // outer ground (under stands, beyond)
-    const outer = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#43603a', roughness: 1 }));
+    const outer = new THREE.Mesh(new THREE.CircleGeometry(700, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4a5e3c', roughness: 1 }));
     outer.position.y = -0.05; this.root.add(outer);
   }
 
@@ -219,7 +257,7 @@ export class Park {
     for (let i = 0; i < pts.length - 1; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       const len = Math.hypot(bx - ax, bz - az);
-      const h = WALL_H[i] * FT;
+      const h = this.wallH[i] * FT;
       const g = new THREE.BoxGeometry(len + 0.3, h, 0.5);
       g.translate(0, h / 2, -0.25);
       const rot = new THREE.Matrix4().makeRotationY(Math.atan2(-(bz - az), bx - ax));
@@ -228,7 +266,7 @@ export class Park {
       const n = [-(bz - az) / len, (bx - ax) / len];
       g.applyMatrix4(rot); g.applyMatrix4(tr);
       void n;
-      (WALL_H[i] > 10 ? brickGeos : geos).push(g);
+      (this.wallH[i] > 10 ? brickGeos : geos).push(g);
       const c = new THREE.BoxGeometry(len + 0.3, 0.12, 0.62);
       c.translate(0, h + 0.06, -0.25); c.applyMatrix4(rot); c.applyMatrix4(tr);
       capGeos.push(c);
@@ -253,7 +291,7 @@ export class Park {
 
   foulPoles() {
     const mat = new THREE.MeshStandardMaterial({ color: '#ffc93c', emissive: '#ff9d1c', emissiveIntensity: 0.25, roughness: 0.5 });
-    for (const [d, f] of [WALL[0], WALL[WALL.length - 1]]) {
+    for (const [d, f] of [this.wall[0], this.wall[this.wall.length - 1]]) {
       const [x, z] = polar(d, f + 2);
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 30, 12), mat);
       pole.position.set(x, 15, z); this.root.add(pole);
@@ -362,169 +400,14 @@ export class Park {
     this.root.add(sp);
   }
 
-  bowl() {
-    // One grandstand: wraps around the left-field foul pole into the left-field corner, behind home, out to the right-field pole.
-    // Ordered so the path's left side faces away from the field.
-    const path = [];
-    for (let d = -24; d >= -44; d -= 4) path.push(polar(d, wallFt(d) + 10));
-    const off = (s) => THREE.MathUtils.lerp(17, 6, THREE.MathUtils.clamp((s - 20) / 82, 0, 1));
-    for (let s = 104; s >= 20; s -= 6) path.push([-s * S2 - off(s) * S2, -s * S2 + off(s) * S2]);
-    for (let a = 135; a >= 45; a -= 7.5) { const r = THREE.MathUtils.degToRad(a); path.push([Math.cos(r) * 17, Math.sin(r) * 17]); }
-    for (let s = 20; s <= 98; s += 6) path.push([s * S2 + off(s) * S2, -s * S2 + off(s) * S2]);
-    const i0 = path.findIndex(([x, z]) => z > -62 && x < 0), i1 = path.length - 1 - [...path].reverse().findIndex(([x, z]) => z > -62 && x > 0);
-    this.tieredStand(path, [
-      { inset: 0, depth: 15, h0: 1.5, rise: 7.5, fascia: 1.5 },
-      { inset: 10, depth: 10, h0: 13.5, rise: 6 },
-      { inset: 16, depth: 17, h0: 22, rise: 12.5 },
-    ], { canopy: { inset: 18, depth: 24, h: 40, lift: 4, range: [i0, i1] }, seed: 3 });
-  }
-
-  rightCenterSeats() {
-    const path = [];
-    for (let d = 20; d >= 9; d -= 2.75) path.push(polar(d, wallFt(d) + 6));
-    path.reverse();
-    // ordered center -> right so the left normal points away from the field
-    this.tieredStand(path.reverse(), [{ inset: 0, depth: 13, h0: 3.0, rise: 7, fascia: 3 }], { seed: 29, crowd: 0.82 });
-  }
-
-  tower() {
-    // tall glass office tower just to the right of center field, beyond the park
-    const [x, z] = polar(17, 760);
-    const { map, em } = windowTextures();
-    const glass = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.55, color: '#9db7cf' });
-    const g = new THREE.BoxGeometry(34, 92, 26);
-    const uv = g.attributes.uv;
-    for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const k = f * 4 + v; uv.setXY(k, uv.getX(k) * (f < 2 ? 26 : 34) / 20, uv.getY(k) * 92 / 22); }
-    const t = new THREE.Mesh(g, glass); t.position.set(x, 46, z); t.rotation.y = -THREE.MathUtils.degToRad(17); this.root.add(t);
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(36, 3, 28), this.m.steelLight); crown.position.set(x, 93.5, z); crown.rotation.y = t.rotation.y; this.root.add(crown);
-    // mid-rise mixed-use blocks hugging the outfield (shops & apartments beyond the walls)
-    const rand = seeded(5);
-    for (const [d, f, w, h] of [[-36, 560, 40, 26], [-24, 600, 46, 32], [-12, 640, 36, 22], [28, 600, 44, 28], [40, 520, 36, 24], [52, 470, 30, 20]]) {
-      const [bx, bz] = polar(d, f);
-      const bg = new THREE.BoxGeometry(w, h, 22);
-      const u2 = bg.attributes.uv;
-      for (let f2 = 0; f2 < 6; f2++) for (let v = 0; v < 4; v++) { const k = f2 * 4 + v; if (f2 === 2 || f2 === 3) u2.setXY(k, 0.01, 0.01); else u2.setXY(k, u2.getX(k) * (f2 < 2 ? 22 : w) / 28, u2.getY(k) * h / 24); }
-      const b = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.8, roughness: 0.7, color: rand() < 0.5 ? '#d9c6b0' : '#b9a594' }));
-      b.position.set(bx, h / 2, bz); b.rotation.y = -THREE.MathUtils.degToRad(d); this.root.add(b);
-    }
-  }
 
 
 
-  batterEye() {
-    const a = polar(-7, 408), b = polar(6, 408);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const g = new THREE.BoxGeometry(len, 1, 9);
-    // sloped planted hill
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) > 0) pos.setY(i, pos.getZ(i) < 0 ? 16 : 4);
-      else pos.setY(i, 0);
-    }
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, this.m.foliage);
-    m.material.map.repeat.set(4, 2);
-    m.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
-    m.rotation.y = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
-    m.translateZ(-5);
-    this.root.add(m);
-  }
 
-  treehouse() {
-    const [x, z] = polar(-14, 432);
-    const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.rotation.y = THREE.MathUtils.degToRad(13);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(18, 0.6, 9), this.m.wood); deck.position.y = 9; grp.add(deck);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(19, 0.4, 10), this.m.steel); roof.position.y = 13.4; grp.add(roof);
-    for (const px of [-8.5, -3, 3, 8.5]) for (const pz of [-4, 4]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 13.4, 0.5), this.m.wood); post.position.set(px, 6.7, pz); grp.add(post);
-    }
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(18, 1.0, 0.15), this.m.wood); rail.position.set(0, 9.8, 4.4); grp.add(rail);
-    const glow = new THREE.Mesh(new THREE.BoxGeometry(17, 3.2, 0.1), this.m.glass); glow.position.set(0, 11, -4); grp.add(glow);
-    // string lights
-    const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd08a' });
-    for (let i = 0; i < 24; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), bulbMat);
-      b.position.set(-9 + i * 0.78, 12.8 - Math.sin((i / 23) * Math.PI) * 0.6, 4.6); grp.add(b);
-    }
-    this.root.add(grp);
-    // people on the deck
-    const ppl = []; const r = seeded(9);
-    for (let i = 0; i < 34; i++) {
-      const lx = -8 + r() * 16, lz = -3 + r() * 7;
-      const v = new THREE.Vector3(lx, 9.3, lz).applyAxisAngle(new THREE.Vector3(0, 1, 0), grp.rotation.y).add(grp.position);
-      ppl.push([v.x, v.y, v.z, grp.rotation.y - Math.PI / 2, 0]);
-    }
-    this.addCrowd(ppl, 13);
-    // big oaks around it
-    const oakMat = new THREE.MeshStandardMaterial({ color: '#3d6b35', roughness: 1, flatShading: true });
-    for (const [ox, oz, s] of [[-14, -2, 7], [13, -3, 6.5], [-4, -9, 8], [7, -10, 7.5]]) {
-      const v = new THREE.Vector3(ox, 0, oz).applyAxisAngle(new THREE.Vector3(0, 1, 0), grp.rotation.y).add(grp.position);
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), oakMat);
-      crown.position.set(v.x, 10 + s * 0.6, v.z); crown.scale.y = 0.8; this.root.add(crown);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 10, 6), this.m.wood);
-      trunk.position.set(v.x, 5, v.z); this.root.add(trunk);
-    }
-  }
 
-  rightFieldHall() {
-    // field-level windows cut into the tall right-field brick wall (seats below the restaurant)
-    const win = [];
-    for (let d = 22; d <= 44; d += 1) win.push(polar(d, wallFt(d) - 0.3));
-    const glassMat = new THREE.MeshStandardMaterial({ color: '#1c2a33', roughness: 0.12, metalness: 0.5, emissive: '#ffb878', emissiveIntensity: 0.22, side: THREE.DoubleSide });
-    this.root.add(new THREE.Mesh(strip(win, 0.7, win, 3.4), glassMat));
-    const mull = [];
-    for (const [x, z] of resample(win, 2.4)) { const m = new THREE.BoxGeometry(0.16, 2.8, 0.16); m.translate(x, 2.05, z); mull.push(m); }
-    this.root.add(new THREE.Mesh(mergeGeometries(mull), this.m.steel));
-    // three-level brick hall behind the tall right-field wall
-    const pts = [];
-    for (let d = 21; d <= 45; d += 2) pts.push(polar(d, wallFt(d) + 1.5));
-    const n = pathNormals(pts).map(([x, z]) => [-x, -z]); // ordered left->right, so flip
-    const levels = [[0, 5.2], [5.2, 10], [10, 14.8]];
-    const geos = [], glassGeos = [], slabGeos = [];
-    for (const [y0, y1] of levels) {
-      const front = offset(pts, n, y0 === 0 ? 0 : 1.6), back = offset(pts, n, 20);
-      if (y0 > 0) {
-        slabGeos.push(strip(front, y0, back, y0));
-        glassGeos.push(strip(offset(pts, n, 5), y0 + 0.2, offset(pts, n, 5), y1 - 0.4));
-      }
-    }
-    geos.push(strip(offset(pts, n, 20), 0, offset(pts, n, 20), 18, 1 / 2.2, 1 / 2.2));
-    const ends = [0, pts.length - 1].map((i) => strip([pts[i], offset([pts[i]], [n[i]], 20)[0]], 0, [pts[i], offset([pts[i]], [n[i]], 20)[0]], 18, 1 / 2.2, 1 / 2.2));
-    geos.push(...ends);
-    const hall = new THREE.Mesh(mergeGeometries(geos), this.m.brick); hall.material.side = THREE.DoubleSide;
-    const slabs = new THREE.Mesh(mergeGeometries(slabGeos), this.m.concrete); slabs.material.side = THREE.DoubleSide;
-    const glass = new THREE.Mesh(mergeGeometries(glassGeos), this.m.glass); glass.material.side = THREE.DoubleSide;
-    const roof = new THREE.Mesh(strip(offset(pts, n, -0.5), 18, offset(pts, n, 21), 18), this.m.steel); roof.material.side = THREE.DoubleSide;
-    for (const m of [hall, slabs, glass, roof]) this.root.add(m);
-    // rails & people on each deck
-    const ppl = []; const r = seeded(21);
-    for (const [y0] of levels.slice(1)) {
-      for (const [x, z, yaw] of resample(offset(pts, n, 2.4), 0.8)) if (r() < 0.75) ppl.push([x, y0, z, yaw + Math.PI, 0]);
-      const railPts = offset(pts, n, 1.7);
-      const rail = new THREE.Mesh(strip(railPts, y0 + 0.2, railPts, y0 + 1.1), new THREE.MeshStandardMaterial({ color: '#1b1f22', transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
-      this.root.add(rail);
-    }
-    for (const [x, z, yaw] of resample(offset(pts, n, 4), 1.2)) if (r() < 0.6) ppl.push([x, 18, z, yaw + Math.PI, 0]);
-    this.addCrowd(ppl, 17);
-    // umbrellas on the roof deck
-    const umb = new THREE.MeshStandardMaterial({ color: '#fdb913', roughness: 0.7 });
-    for (const [x, z] of resample(offset(pts, n, 9), 7)) {
-      const u = new THREE.Mesh(new THREE.ConeGeometry(2.0, 0.9, 8), umb); u.position.set(x, 20.6, z); this.root.add(u);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6), this.m.steel); pole.position.set(x, 19.3, z); this.root.add(pole);
-    }
-  }
 
-  scoreboardBuild() {
-    // big video board centered over the batter's eye
-    this.scoreboard = new ScoreboardTexture();
-    const [x, z] = polar(0, 470);
-    const grp = new THREE.Group(); grp.position.set(x, 0, z); grp.lookAt(0, 0, 0);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(40, 18.75), new THREE.MeshBasicMaterial({ map: this.scoreboard.texture, toneMapped: false }));
-    face.position.y = 33; grp.add(face);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(42.5, 21, 2), this.m.steel); frame.position.set(0, 33, -1.1); grp.add(frame);
-    for (const px of [-14, 14]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 24, 1.6), this.m.steel); leg.position.set(px, 12, -1.6); grp.add(leg); }
-    this.root.add(grp);
-  }
+
+
 
   skyline() {
     const { map, em } = windowTextures();
@@ -595,23 +478,9 @@ export class Park {
     this.root.add(m);
   }
 
-  clouds() {
-    const rand = seeded(77);
-    this.cloudSprites = [];
-    for (let i = 0; i < 9; i++) {
-      const mat = new THREE.MeshBasicMaterial({ map: cloudTexture(i + 1), transparent: true, depthWrite: false, fog: false, color: new THREE.Color().setHSL(0.03 + rand() * 0.04, 0.7, 0.82) });
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(420, 150), mat);
-      const ang = THREE.MathUtils.degToRad(-70 + rand() * 140);
-      const r = 900 + rand() * 500;
-      p.position.set(Math.sin(ang) * r, 160 + rand() * 220, -Math.cos(ang) * r);
-      p.lookAt(0, 0, 0);
-      p.scale.setScalar(0.8 + rand() * 0.9);
-      this.root.add(p);
-      this.cloudSprites.push(p);
-    }
-  }
 
   update(t) {
     for (const sh of this.crowdMats) sh.uniforms.uTime.value = t;
+    for (const fn of this.updaters) fn(t);
   }
 }

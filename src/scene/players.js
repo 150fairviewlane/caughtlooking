@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261208a';
+
+// Every Figure made so far; they get a real body once the athlete model has loaded.
+const FIGURES = new Set();
+export function dressAll() { for (const f of FIGURES) f.dress(); }
 
 const ease = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -187,7 +192,10 @@ export const SKIN = ['#8d5a3b', '#c58c64', '#e0ac85', '#6b4430', '#b37a55', '#f0
 
 // Jointed human figure. Faces +z. Arm segments hang along -y from shoulder groups.
 export class Figure {
-  constructor({ jersey, pants, trim, sleeve = null, sock = null, skin = '#c58c64', cap, helmet = false, scale = 1, number = null, gloves = null, shoe = '#141414' }) {
+  constructor(opts) {
+    const { jersey, pants, trim, sleeve = null, sock = null, skin = '#c58c64', cap, helmet = false, scale = 1, number = null, gloves = null, shoe = '#141414' } = opts;
+    this.opts = opts;
+    this.armA = 0.3; this.armB = 0.3;
     this.root = new THREE.Group();
     this.body = new THREE.Group();
     this.root.add(this.body);
@@ -244,12 +252,13 @@ export class Figure {
     if (helmet === 'none') {
       // headgear added by the owner (catcher)
     } else if (helmet) {
-      const hel = battingHelmet(mC); hel.position.y = 0.012; J.headG.add(hel);
+      const hel = battingHelmet(mC); hel.position.y = 0.012; J.headG.add(hel); this.headgear = hel;
     } else {
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mC); crown.scale.set(0.95, 0.95, 1.05); crown.position.y = 0.13; J.headG.add(crown);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.03, 24, 1, true), mC); band.scale.z = 1.05; band.position.y = 0.122; J.headG.add(band);
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, -Math.PI * 0.36, Math.PI * 0.72), mC); brim.scale.set(0.9, 1, 1.25); brim.position.set(0, 0.112, 0.07); brim.rotation.x = 0.12; J.headG.add(brim);
-      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), mC); button.position.y = 0.236; J.headG.add(button);
+      const capG = (this.headgear = new THREE.Group()); J.headG.add(capG);
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), mC); crown.scale.set(0.95, 0.95, 1.05); crown.position.y = 0.13; capG.add(crown);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.107, 0.107, 0.03, 24, 1, true), mC); band.scale.z = 1.05; band.position.y = 0.122; capG.add(band);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, -Math.PI * 0.36, Math.PI * 0.72), mC); brim.scale.set(0.9, 1, 1.25); brim.position.set(0, 0.112, 0.07); brim.rotation.x = 0.12; capG.add(brim);
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), mC); button.position.y = 0.236; capG.add(button);
     }
     for (const side of ['L', 'R']) {
       const sx = side === 'L' ? 1 : -1; // figure's left is +x
@@ -275,7 +284,29 @@ export class Figure {
       const sole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.016, 0.25), mat('#e8e4da', 0.6)); sole.position.set(0, -0.488, 0.055); kn.add(sole);
     }
     this.joints = ['hips', 'torso', 'neck', 'shL', 'shR', 'elL', 'elR', 'hipL', 'hipR', 'knL', 'knR'];
+    // the simple built-in body; hidden once the real athlete body is attached (headgear and number stay)
+    const keep = new Set();
+    if (this.headgear) this.headgear.traverse((o) => keep.add(o));
+    if (this.numberMesh) keep.add(this.numberMesh);
+    this.bodyMeshes = [];
+    this.root.traverse((o) => { if (o.isMesh && !keep.has(o)) this.bodyMeshes.push(o); });
+    FIGURES.add(this);
+    if (athleteReady()) this.dress();
   }
+
+  // Swap the simple body for the real rigged athlete (keeps this Figure as the animation rig).
+  dress() {
+    if (this.athlete || !athleteReady()) return;
+    const o = this.opts;
+    this.athlete = new AthleteSkin(this, { jersey: o.jersey, pants: o.pants, trim: o.trim, sleeve: o.sleeve || o.trim, sock: o.sock || o.trim, skin: o.skin || '#c58c64', gloves: o.gloves, shoe: o.shoe, shortSleeves: o.shortSleeves });
+    for (const m of this.bodyMeshes) m.visible = false;
+    if (this.headgear) { this.headgear.position.set(0, o.helmet === true ? 0.0 : -0.008, 0.006); this.headgear.scale.setScalar(o.helmet === true ? 1.02 : 1.0); }
+    if (this.numberMesh) { this.numberMesh.position.set(0, 0.24, -0.2); this.numberMesh.scale.set(this.numberMesh.scale.x < 0 ? -0.9 : 0.9, 0.9, 1); }
+    if (this.onDress) this.onDress();
+    this.sync();
+  }
+
+  dispose() { FIGURES.delete(this); }
 
   // pose: { joint: [rx, ry, rz], root: [x, y, z] }
   apply(pose) {
@@ -290,6 +321,7 @@ export class Figure {
 
   // Re-sweep arms and legs through the current joint positions
   sync() {
+    if (this.athlete) { this.root.updateMatrixWorld(true); this.athlete.update(); return; }
     const J = this.j;
     this.root.updateMatrixWorld(true);
     const w = (obj, x, y, z) => obj.localToWorld(new THREE.Vector3(x, y, z));
@@ -436,7 +468,7 @@ export class Batter {
     this.build({ hand: 'R', number: 22, height: 1.85 });
   }
   build(b) {
-    if (this.fig) this.holder.remove(this.fig.root);
+    if (this.fig) { this.holder.remove(this.fig.root); this.fig.dispose(); }
     const s = (b.height + 0.03) / 1.85;
     const skin = SKIN[(b.number * 7) % SKIN.length];
     this.fig = new Figure({ ...AWAY, skin, helmet: true, scale: s, number: b.number, gloves: '#f2f2f2' });
@@ -452,8 +484,8 @@ export class Batter {
   pose(hand, dir) {
     const J = this.fig.j;
     const hR = hand, hL = this.h.copy(hand).add(V(0.035, -0.07, 0.02));
-    armIK(J.shR, J.elR, hR, V(-0.6, -1.0, -0.6));
-    armIK(J.shL, J.elL, hL, V(0.3, -1.0, 0.5));
+    armIK(J.shR, J.elR, hR, V(-0.6, -1.0, -0.6), this.fig.armA, this.fig.armB);
+    armIK(J.shL, J.elL, hL, V(0.3, -1.0, 0.5), this.fig.armA, this.fig.armB);
     this.bat.position.copy(hR).add(V(0, -0.03, 0));
     this.bat.quaternion.setFromUnitVectors(UP, dir);
     this.fig.sync();
@@ -638,7 +670,7 @@ export class Catcher {
     this.fig.root.updateMatrixWorld(true);
     this.local.copy(this.mitt.position).add(V(0, -0.05, 0.08));
     J.torso.worldToLocal(this.local);
-    armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2));
+    armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2), this.fig.armA, this.fig.armB);
     this.fig.sync();
   }
 }

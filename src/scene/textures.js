@@ -50,13 +50,14 @@ export function detailTexture() {
 export const FIELD_RECT = { x0: -95, z0: -150, size: 180 }; // world area covered by the layout map
 
 // Top-down paint job of the whole playing surface.
-export function fieldLayoutTexture({ wall, infield }) {
+export function fieldLayoutTexture({ wall, infield, colors = {} }) {
   const S = 2048;
   const [c, g] = canvas(S);
   const k = S / FIELD_RECT.size;
   g.setTransform(k, 0, 0, k, -FIELD_RECT.x0 * k, -FIELD_RECT.z0 * k); // draw in world x,z meters
   const C = {
     grassA: '#4e8a36', grassB: '#44802f', clay: '#b0603a', clayDark: '#9a5232', track: '#8a5236', chalk: '#f3efe4',
+    ...colors,
   };
   // grass base
   g.fillStyle = C.grassA; g.fillRect(FIELD_RECT.x0, FIELD_RECT.z0, FIELD_RECT.size, FIELD_RECT.size);

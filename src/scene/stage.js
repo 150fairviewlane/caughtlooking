@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
-import { Park } from './park.js?v=20261207p';
-import { Pitcher, Batter, Catcher, fielders, RELEASE_AT } from './players.js?v=20261207p';
-import { ballTexture } from './textures.js?v=20261207p';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261207p';
+import { skyDome, Look } from './look.js?v=20261208a';
+import { Park } from './park.js?v=20261208a';
+import { parkConfig } from './parks/index.js?v=20261208a';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261208a';
+import { loadAthlete } from './athlete.js?v=20261208a';
+import { ballTexture } from './textures.js?v=20261208a';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261208a';
 
 const CATCH_Z = 0.3;
 
@@ -12,21 +14,24 @@ export class Stage {
     const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.66;
+    renderer.toneMappingExposure = 0.72;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const scene = (this.scene = new THREE.Scene());
-    scene.fog = new THREE.Fog('#b4b3b4', 230, 1000);
+    scene.fog = new THREE.Fog('#b9b4bd', 260, 1300);
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.08, 6000);
+    this.look = new Look(renderer, scene, this.camera);
 
     this.buildSky();
     this.buildLights();
-    this.park = new Park(scene, renderer);
+    this.park = new Park(scene, renderer, parkConfig(new URLSearchParams(location.search).get('park')));
     this.pitcher = new Pitcher(scene, this.park.mound);
     this.batter = new Batter(scene);
     this.catcher = new Catcher(scene);
     fielders(scene, this.park.bases);
+    // real rigged bodies arrive a moment later; until then the simple built-in figures show
+    this.athleteLoaded = loadAthlete(new URL('../../assets/models/athlete.glb', import.meta.url).href).then(() => dressAll()).catch((e) => console.warn('athlete model', e));
     this.buildBall();
     this.buildOverlay();
     this.buildGuide();
@@ -43,34 +48,40 @@ export class Stage {
   emit(evt, ...a) { const fn = this.listeners[evt]; if (fn) fn(...a); }
 
   buildSky() {
-    const sky = new Sky();
-    sky.scale.setScalar(5000);
-    const u = sky.material.uniforms;
-    u.turbidity.value = 7; u.rayleigh.value = 2.9; u.mieCoefficient.value = 0.007; u.mieDirectionalG.value = 0.87;
-    this.sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 17), THREE.MathUtils.degToRad(-62));
-    // sphericalCoords: theta measured from +z toward +x; sun sits behind home plate on the third-base side
-    u.sunPosition.value.copy(this.sun);
-    this.scene.add(sky);
-    // image-based light from the sky
+    // sun low behind home plate on the third-base side (matches the sun in the sky photo)
+    this.sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(-62));
+    const az = Math.atan2(this.sun.x, -this.sun.z) / (Math.PI * 2);
+    const SUN_U = 0.6045; // where the sun sits across the sky image
+    const { mesh, loaded } = skyDome({ url: new URL('../../assets/env/sky-sunset.jpg', import.meta.url).href, yaw: SUN_U - az, intensity: 0.9 });
+    this.sky = mesh;
+    this.scene.add(mesh);
+    // image-based light from the same sky (re-made once the photo has loaded)
     const pm = new THREE.PMREMGenerator(this.renderer);
-    const envScene = new THREE.Scene();
-    const sky2 = new Sky(); sky2.scale.setScalar(5000);
-    for (const k of Object.keys(u)) sky2.material.uniforms[k].value = u[k].value;
-    envScene.add(sky2);
-    this.scene.environment = pm.fromScene(envScene, 0.04).texture;
-    this.scene.environmentIntensity = 0.38;
+    const bake = () => {
+      const envScene = new THREE.Scene();
+      const m = new THREE.Mesh(mesh.geometry, mesh.material); m.scale.setScalar(0.01); envScene.add(m);
+      // warm-green ground bounce under the horizon
+      const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#3a4a2c' }));
+      ground.position.y = -2; envScene.add(ground);
+      const old = this.scene.environment;
+      this.scene.environment = pm.fromScene(envScene, 0.035, 0.1, 200).texture;
+      if (old) old.dispose();
+    };
+    bake();
+    loaded.then(bake);
+    this.scene.environmentIntensity = 0.55;
   }
 
   buildLights() {
-    const dir = (this.sunLight = new THREE.DirectionalLight('#ffcf9a', 4.6));
+    const dir = (this.sunLight = new THREE.DirectionalLight('#ffc98f', 4.2));
     dir.position.copy(this.sun).multiplyScalar(90).add(new THREE.Vector3(0, 0, -16));
     dir.target.position.set(0, 0, -16);
     dir.castShadow = true;
     dir.shadow.mapSize.set(2048, 2048);
-    const c = dir.shadow.camera; c.left = -40; c.right = 40; c.top = 40; c.bottom = -40; c.near = 1; c.far = 220;
-    dir.shadow.bias = -0.0004; dir.shadow.normalBias = 0.03;
+    const c = dir.shadow.camera; c.left = -34; c.right = 34; c.top = 34; c.bottom = -34; c.near = 1; c.far = 220;
+    dir.shadow.bias = -0.0004; dir.shadow.normalBias = 0.03; dir.shadow.radius = 3;
     this.scene.add(dir, dir.target);
-    this.scene.add(new THREE.HemisphereLight('#b9cde6', '#6b5238', 0.4));
+    this.scene.add(new THREE.HemisphereLight('#c3d2ea', '#5d4a33', 0.3));
     // stadium lights are on: a soft cool fill from above the field
     const fill = new THREE.DirectionalLight('#e8f0ff', 0.25);
     fill.position.set(10, 60, 40); this.scene.add(fill);
@@ -149,6 +160,7 @@ export class Stage {
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.look.setSize(w, h);
     const aspect = w / h;
     this.camera.aspect = aspect;
     // keep ~56° horizontal view in landscape, cap vertical FOV in portrait
@@ -317,7 +329,7 @@ export class Stage {
       const pulse = 1 + Math.sin(this.replayT * 6) * 0.08;
       this.marker.scale.setScalar(pulse);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.look.render(realDt);
   }
 
   endPitch() {
