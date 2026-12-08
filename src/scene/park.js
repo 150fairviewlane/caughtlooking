@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   fieldLayoutTexture, FIELD_RECT, stoneTexture, glowTexture, windowTextures,
-} from './textures.js?v=20261208c';
+} from './textures.js?v=20261208d';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;
@@ -272,11 +272,14 @@ export class Park {
       capGeos.push(c);
     }
     const wall = new THREE.Mesh(mergeGeometries(geos), this.m.pad);
-    const bwall = new THREE.Mesh(mergeGeometries(brickGeos), this.m.brick);
-    // brick UVs: world-scale
-    this.worldUV(bwall.geometry, 2.2);
     const cap = new THREE.Mesh(mergeGeometries(capGeos), this.m.cap);
-    for (const m of [wall, bwall, cap]) { m.receiveShadow = true; this.root.add(m); }
+    const parts = [wall, cap];
+    if (brickGeos.length) {
+      const bwall = new THREE.Mesh(mergeGeometries(brickGeos), this.m.brick);
+      this.worldUV(bwall.geometry, 2.2); // brick UVs: world-scale
+      parts.push(bwall);
+    }
+    for (const m of parts) { m.receiveShadow = true; this.root.add(m); }
   }
 
   worldUV(geo, scale) {

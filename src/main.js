@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208c';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208c';
-import { Sound } from './audio.js?v=20261208c';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208c';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208c';
-import * as board from './board.js?v=20261208c';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208d';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208d';
+import { Sound } from './audio.js?v=20261208d';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208d';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208d';
+import * as board from './board.js?v=20261208d';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208c');
+    const { Stage } = await import('./scene/stage.js?v=20261208d');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { skyDome, Look } from './look.js?v=20261208c';
-import { Park } from './park.js?v=20261208c';
-import { parkConfig } from './parks/index.js?v=20261208c';
-import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261208c';
-import { loadAthlete } from './athlete.js?v=20261208c';
-import { ballTexture } from './textures.js?v=20261208c';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261208c';
+import { skyDome, Look } from './look.js?v=20261208d';
+import { Park } from './park.js?v=20261208d';
+import { parkConfig } from './parks/index.js?v=20261208d';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261208d';
+import { loadAthlete } from './athlete.js?v=20261208d';
+import { ballTexture } from './textures.js?v=20261208d';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261208d';
 
 const CATCH_Z = 0.3;
 
