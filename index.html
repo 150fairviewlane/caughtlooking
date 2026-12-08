@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bungee@5/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
-  <link rel="stylesheet" href="styles.css?v=20261208a" />
+  <link rel="stylesheet" href="styles.css?v=20261208b" />
   <script type="importmap">
     {
       "imports": {
@@ -60,6 +60,7 @@
   <div id="feedback" class="feedback hidden" role="status">
     <div class="fb-head"><span id="fb-icon"></span><span id="fb-title"></span><span id="fb-pts"></span></div>
     <div id="fb-sub" class="fb-sub"></div>
+    <div id="fb-frame" class="fb-frame hidden"></div>
     <div class="fb-stats">
       <div><small>EDGE</small><strong id="fb-edge"></strong><em id="fb-edge2"></em></div>
       <div><small>TIME</small><strong id="fb-time"></strong><em id="fb-time2"></em></div>
@@ -97,7 +98,10 @@
       <button id="btn-play" class="primary">PLAY BALL</button>
       <button id="btn-practice" class="link">Warm up with a practice inning</button>
       <button id="btn-board-intro" class="link board-link hidden">🏆 See today’s leaderboard</button>
-      <button id="btn-guide" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
+      <div class="toggle-row">
+        <button id="btn-guide" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
+        <button id="btn-framing" class="toggle" aria-pressed="false">Pitch framing: <b>Off</b></button>
+      </div>
       <p id="loading" class="loading">Building the ballpark…</p>
     </div>
   </section>
@@ -122,6 +126,7 @@
         <span id="res-place"></span>
       </div>
       <p class="res-best" id="res-best"></p>
+      <p class="res-framing hidden" id="res-framing"></p>
       <div id="claim-slot"></div>
       <button id="btn-share" class="primary">SHARE RESULT</button>
       <button id="btn-board" class="toggle board-btn hidden">🏆 Leaderboard</button>
@@ -154,6 +159,8 @@
       <p><b>Keys:</b> ← / B for ball, → / S for strike, Enter for next, R for a slow-motion replay.</p>
       <p><b>Zone guide</b> shows a faint outline of the strike zone during pitches. Great for learning; your share card will note it was on.</p>
       <button id="btn-guide2" class="toggle" aria-pressed="false">Zone guide: <b>Off</b></button>
+      <p><b>Pitch framing</b> (optional challenge). The catcher sometimes sneaks the mitt back toward the zone after a close ball, or clumsily drags a close strike out of it. Call where the ball <i>crossed the plate</i>, not where the mitt ends up. The replay marks where he moved it with a yellow ring. You can switch it between innings.</p>
+      <button id="btn-framing2" class="toggle" aria-pressed="false">Pitch framing: <b>Off</b></button>
       <button class="primary" id="btn-help-close">GOT IT</button>
     </div>
   </section>
@@ -230,6 +237,6 @@
   </form>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261208a"></script>
+  <script type="module" src="src/main.js?v=20261208b"></script>
 </body>
 </html>

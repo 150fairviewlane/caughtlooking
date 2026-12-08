@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261208a';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261208b';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
@@ -641,6 +641,8 @@ export class Catcher {
     // whole-body reaction: rise for high pitches, sink and lean in for low ones, shade toward the side
     this.bodyTarget = { y: THREE.MathUtils.clamp((v.y - 0.72) * 0.45, -0.13, 0.16), x: THREE.MathUtils.clamp(v.x * 0.35, -0.09, 0.09) };
   }
+  // pitch framing: after the catch, slide the mitt (and ball) by a small offset and hold it there
+  frame(dx, dy) { this.target.x += dx; this.target.y += dy; this.speed = 11; }
   relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; this.bodyTarget = { y: 0, x: 0 }; }
   update(dt) {
     const k = 1 - Math.exp(-(this.speed || 6) * dt);

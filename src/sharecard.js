@@ -11,7 +11,7 @@ function rr(g, x, y, w, h, r) {
   g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
 
-export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks, label, dateText, guide, site, pct }) {
+export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks, label, dateText, guide, site, pct, framing }) {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   const display = '"Bungee", Impact, "Arial Black", sans-serif';
@@ -77,6 +77,10 @@ export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks,
   g.fillStyle = C.cream; g.font = `700 40px ${body}`;
   const stats = `${correct}/${n} calls right` + (avgRt ? `  ·  ${avgRt.toFixed(2)}s avg` : '') + (guide ? '  ·  zone guide on' : '');
   g.fillText(stats, W / 2, gridBottom + 64);
+  if (framing) {
+    g.fillStyle = C.yellow; g.font = `700 32px ${body}`;
+    g.fillText(framing.total ? `🧤 Beat ${framing.held} of ${framing.total} framing jobs` : '🧤 Pitch framing on', W / 2, Math.min(gridBottom + 110, H - 198));
+  }
 
   // footer
   g.fillStyle = 'rgba(246,239,223,0.75)'; g.font = `600 34px ${body}`;

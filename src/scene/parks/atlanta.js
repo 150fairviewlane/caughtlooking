@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polar, S2, FT, seeded, strip, offset, pathNormals, resample } from '../park.js?v=20261208a';
-import { windowTextures, ScoreboardTexture } from '../textures.js?v=20261208a';
+import { polar, S2, FT, seeded, strip, offset, pathNormals, resample } from '../park.js?v=20261208b';
+import { windowTextures, ScoreboardTexture } from '../textures.js?v=20261208b';
 
 // "Atlanta" park: laid out after the home of Atlanta's MLB club (wall angles and heights, a three-deck grandstand that
 // wraps the left-field pole, green seats, a treehouse-style deck in left-center, a three-level brick hall behind the tall

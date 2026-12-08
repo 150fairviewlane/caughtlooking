@@ -192,10 +192,39 @@ export function generateInning(key) {
     if (total >= 12 && total <= 24) {
       const pitches = [];
       batters.forEach((b, bi) => b.pitches.forEach((p) => pitches.push({ ...p, batter: bi })));
+      addFraming(key, batters, pitches);
       return { key, pitcher, batters, pitches };
     }
   }
   throw new Error('Could not build inning');
+}
+
+// Optional pitch framing. Uses its own random stream so turning it on never changes
+// the day's pitches; it only decides which close pitches the catcher works on.
+// frame = { dx, dy } in meters: how far the mitt moves after the catch.
+//   kind 'frame': a close ball pulled toward the zone (sell it as a strike)
+//   kind 'stab':  a close strike yanked out of the zone (a clumsy catch)
+function addFraming(key, batters, pitches) {
+  const rng = makeRng(key + ':framing');
+  for (const p of pitches) {
+    const zone = zoneFor(batters[p.batter].height);
+    const L = -zone.half - BALL_R, R = zone.half + BALL_R, B = zone.bottom - BALL_R, T = zone.top + BALL_R;
+    const roll = rng(), amt = rng();
+    if (p.call === 'B' && p.edgeIn > -4.5 && roll < 0.5) {
+      // nearest point of the zone, then pull a little past the edge
+      const nx = Math.min(R, Math.max(L, p.x)), ny = Math.min(T, Math.max(B, p.y));
+      let dx = nx - p.x, dy = ny - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const pull = Math.min(0.11, d + 0.015 + amt * 0.025);
+      p.frame = { kind: 'frame', dx: (dx / d) * pull, dy: (dy / d) * pull };
+    } else if (p.call === 'S' && p.edgeIn < 2.5 && roll < 0.18) {
+      // push out through the nearest edge
+      const opts = [[p.x - L, -1, 0], [R - p.x, 1, 0], [p.y - B, 0, -1], [T - p.y, 0, 1]].sort((a, b) => a[0] - b[0]);
+      const [d, ux, uy] = opts[0];
+      const push = Math.min(0.1, d + 0.03 + amt * 0.03);
+      p.frame = { kind: 'stab', dx: ux * push, dy: uy * push };
+    }
+  }
 }
 
 // Walk-the-bases bookkeeping using the TRUE calls.

@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208a';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208a';
-import { Sound } from './audio.js?v=20261208a';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208a';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208a';
-import * as board from './board.js?v=20261208a';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208b';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208b';
+import { Sound } from './audio.js?v=20261208b';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208b';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208b';
+import * as board from './board.js?v=20261208b';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -30,6 +30,7 @@ async function boot() {
   $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · Atlanta-style park`;
   syncSoundBtn();
   syncGuide();
+  syncFraming();
 
   const done = store.get('cl:day:' + today);
   if (done && done.finished) $('btn-play').textContent = 'SEE TODAY’S RESULT';
@@ -41,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208a');
+    const { Stage } = await import('./scene/stage.js?v=20261208b');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -53,6 +54,7 @@ async function boot() {
     };
     requestAnimationFrame(loop);
     syncGuide();
+    syncFraming();
     $('loading').classList.add('hidden');
   } catch (e) {
     console.error(e);
@@ -69,6 +71,21 @@ function syncGuide() {
   if (stage) stage.setGuide(guideOn);
 }
 function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syncGuide(); }
+
+// Optional pitch framing: the catcher sometimes moves the mitt after the catch to fool you.
+let framingOn = !!store.get('cl:framing');
+function syncFraming() {
+  for (const id of ['btn-framing', 'btn-framing2']) {
+    $(id).setAttribute('aria-pressed', framingOn);
+    $(id).querySelector('b').textContent = framingOn ? 'On' : 'Off';
+  }
+  if (stage) stage.setFraming(framingOn);
+}
+function toggleFraming() {
+  // locked mid-inning, so a score always reflects one setting
+  if (['delivery', 'await', 'feedback'].includes(S.phase)) { toast('Change framing between innings'); return; }
+  framingOn = !framingOn; store.set('cl:framing', framingOn); syncFraming();
+}
 
 // ---------- daily streak ----------
 // The streak counts while the last played day is today or yesterday (Eastern time).
@@ -101,7 +118,11 @@ function startGame(mode) {
   if (mode === 'daily') {
     const saved = store.get('cl:day:' + today);
     if (saved && saved.finished) { showResults(saved.results); return; }
-    if (saved && saved.results) { S.results = saved.results; S.idx = saved.results.length; }
+    if (saved && saved.results) {
+      S.results = saved.results; S.idx = saved.results.length;
+      // resuming a half-played inning keeps the framing setting it started with
+      if (S.results.length && 'framing' in S.results[0] && S.results[0].framing !== framingOn) { framingOn = S.results[0].framing; syncFraming(); }
+    }
   }
   $('intro').classList.add('hidden');
   $('results').classList.add('hidden');
@@ -145,7 +166,7 @@ function makeCall(call) {
   const rt = (performance.now() - S.crossAt) / 1000;
   const p = S.inning.pitches[S.idx];
   const r = scorePitch(p, call, rt);
-  S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn });
+  S.results.push({ call, rt: call ? rt : null, pts: r.pts, correct: r.correct, kind: r.kind, guide: guideOn, framing: framingOn, framed: framingOn && p.frame ? p.frame.kind : null });
   for (const id of ['btn-ball', 'btn-strike']) { $(id).disabled = true; $(id).classList.remove('armed'); }
   if (S.mode === 'daily') store.set('cl:day:' + today, { results: S.results, finished: false });
   stage.showReplay(p, call ? r.correct : null);
@@ -236,6 +257,15 @@ function showFeedback(p, call, rt, r) {
   $('fb-time2').className = call ? (d <= 0 ? 'fast' : 'slow') : '';
   $('fb-pitch').textContent = `${p.mph} mph`;
   $('fb-pitch2').textContent = `${p.typeName} · ${S.inning.pitcher.hand}HP`;
+  const fr = framingOn && p.frame ? p.frame.kind : null;
+  if (fr) {
+    const fooled = call && !r.correct;
+    $('fb-frame').textContent = !call ? (fr === 'frame' ? '🧤 The catcher tried to frame that one into a strike.' : '🧤 The catcher dragged that strike out of the zone.')
+      : fr === 'frame'
+        ? (fooled ? '🧤 FRAMED! He pulled a ball into the zone.' : '🧤 Framing job resisted. He tried to steal that one.')
+        : (fooled ? '🧤 He stabbed at a strike and dragged it out.' : '🧤 Sloppy catch, right call. He dragged a strike out.');
+  }
+  $('fb-frame').classList.toggle('hidden', !fr);
   show('feedback');
   hide('matchup');
 }
@@ -270,11 +300,19 @@ function showResults(results) {
   $('res-best').innerHTML = sum.best
     ? `Best call: pitch ${sum.best.i + 1}, a ${inn.pitches[sum.best.i].mph} mph ${inn.pitches[sum.best.i].typeName.toLowerCase()} only <b>${sum.best.edge.toFixed(1)} in</b> from the edge.`
     : 'Tough day behind the dish. Tomorrow’s a new inning.';
+  const framed = results.filter((r) => r.framed);
+  const fl = $('res-framing');
+  if (framed.length) {
+    const held = framed.filter((r) => r.correct).length;
+    fl.innerHTML = `🧤 Framing: you resisted <b>${held} of ${framed.length}</b> catcher tricks.`;
+    show('res-framing');
+  } else if (results.some((r) => r.framing)) { fl.textContent = '🧤 Framing was on, but the catcher played it straight today.'; show('res-framing'); }
+  else hide('res-framing');
   $('res-list').innerHTML = results.map((r, i) => {
     const p = inn.pitches[i];
     const truth = p.call === 'S' ? 'Strike' : 'Ball';
     const yours = r.call ? (r.call === 'S' ? 'strike' : 'ball') : 'no call';
-    const where = p.swing ? 'swinging' : `${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}`;
+    const where = (p.swing ? 'swinging' : `${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}`) + (r.framed ? ' 🧤' : '');
     return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${where}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
   }).join('');
   $('btn-share').onclick = () => share(sum, results);
@@ -574,6 +612,7 @@ async function share(sum, results) {
     label: S.mode === 'daily' ? `Inning #${inningNumber(today)}` : 'Practice inning',
     dateText: new Date(today + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     guide: results.some((r) => r.guide), site: SITE,
+    framing: results.some((r) => r.framing) ? { held: results.filter((r) => r.framed && r.correct).length, total: results.filter((r) => r.framed).length } : null,
     pct: S.mode === 'daily' && standingNow && standingNow.rank > 1 ? standingNow.better_than : null,
   });
   if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);
@@ -674,6 +713,8 @@ $('share-copy').addEventListener('click', copyShareLink);
 $('share-close').addEventListener('click', () => hide('share-sheet'));
 $('btn-guide').addEventListener('click', toggleGuide);
 $('btn-guide2').addEventListener('click', toggleGuide);
+$('btn-framing').addEventListener('click', toggleFraming);
+$('btn-framing2').addEventListener('click', toggleFraming);
 $('btn-help-close').addEventListener('click', () => hide('help'));
 $('btn-board').addEventListener('click', openBoard);
 $('btn-board-intro').addEventListener('click', openBoard);

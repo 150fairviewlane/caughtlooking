@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { skyDome, Look } from './look.js?v=20261208a';
-import { Park } from './park.js?v=20261208a';
-import { parkConfig } from './parks/index.js?v=20261208a';
-import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261208a';
-import { loadAthlete } from './athlete.js?v=20261208a';
-import { ballTexture } from './textures.js?v=20261208a';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261208a';
+import { skyDome, Look } from './look.js?v=20261208b';
+import { Park } from './park.js?v=20261208b';
+import { parkConfig } from './parks/index.js?v=20261208b';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261208b';
+import { loadAthlete } from './athlete.js?v=20261208b';
+import { ballTexture } from './textures.js?v=20261208b';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261208b';
 
 const CATCH_Z = 0.3;
 
@@ -129,7 +129,11 @@ export class Stage {
     this.markerDot = new THREE.Mesh(new THREE.CircleGeometry(BALL_R * 0.75, 32), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false, fog: false }));
     this.pathMat = new THREE.MeshBasicMaterial({ color: '#ffcf4a', transparent: true, opacity: 0.75, depthTest: false, fog: false });
     this.path = new THREE.Mesh(new THREE.BufferGeometry(), this.pathMat);
-    g.add(this.zoneFill, ...this.zoneLines, this.path, this.markerDot, this.marker);
+    // framing: where the catcher ended up holding it, joined to where it really crossed
+    const fmat = new THREE.MeshBasicMaterial({ color: '#fdb913', transparent: true, opacity: 0.9, depthTest: false, fog: false, side: THREE.DoubleSide });
+    this.frameRing = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 0.95, BALL_R * 1.25, 32, 1), fmat);
+    this.frameLink = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fmat);
+    g.add(this.zoneFill, ...this.zoneLines, this.path, this.frameLink, this.frameRing, this.markerDot, this.marker);
     g.traverse((o) => { o.renderOrder = 20; });
     this.scene.add(g);
   }
@@ -221,6 +225,7 @@ export class Stage {
   showZoneOnly() {
     this.showReplay(this.flight.p, null);
     this.marker.visible = false; this.markerDot.visible = false; this.path.visible = false;
+    this.frameRing.visible = false; this.frameLink.visible = false;
   }
 
   showReplay(p, correct) {
@@ -235,6 +240,15 @@ export class Stage {
     right.scale.set(t, h, 1); right.position.set(PLATE_HALF, cy, 0);
     this.marker.position.set(p.x, p.y, 0.001); this.markerDot.position.set(p.x, p.y, 0.0005);
     this.marker.material.color.set(correct === null ? '#9aa4ab' : correct ? '#46d38a' : '#ff4d3d');
+    const fr = this.framing && p.frame;
+    this.frameRing.visible = this.frameLink.visible = !!fr;
+    if (fr) {
+      const fx = p.x + fr.dx, fy = p.y + fr.dy, len = Math.hypot(fr.dx, fr.dy);
+      this.frameRing.position.set(fx, fy, 0.0008);
+      this.frameLink.scale.set(Math.max(0.001, len - BALL_R * 2), 0.006, 1);
+      this.frameLink.position.set(p.x + fr.dx / 2, p.y + fr.dy / 2, 0.0007);
+      this.frameLink.rotation.z = Math.atan2(fr.dy, fr.dx);
+    }
     // pitch path
     const pts = [];
     for (let i = 0; i <= 40; i++) pts.push(this.flight.at((i / 40) * this.flight.T));
@@ -244,6 +258,8 @@ export class Stage {
     o.visible = true;
     this.replayT = 0;
   }
+
+  setFraming(on) { this.framing = !!on; }
 
   hideReplay() { this.overlay.visible = false; }
 
@@ -316,6 +332,10 @@ export class Stage {
         }
       } else if (f.t < 0) {
         this.ball.visible = false;
+      }
+      if (f.caught && this.framing && f.p.frame && !f.framed && f.t >= f.tCatch + 0.07) {
+        f.framed = true;
+        this.catcher.frame(f.p.frame.dx, f.p.frame.dy);
       }
       if (f.caught) {
         this.ball.position.copy(this.catcher.mitt.position).add(new THREE.Vector3(0, 0, -0.04));
