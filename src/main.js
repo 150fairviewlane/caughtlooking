@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208h';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208h';
-import { Sound } from './audio.js?v=20261208h';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208h';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208h';
-import * as board from './board.js?v=20261208h';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208i';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208i';
+import { Sound } from './audio.js?v=20261208i';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208i';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208i';
+import * as board from './board.js?v=20261208i';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208h');
+    const { Stage } = await import('./scene/stage.js?v=20261208i');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -307,9 +307,7 @@ function showFeedback(p, call, rt, r) {
     const fooled = call && !r.correct;
     const MSG = {
       frame: ['🧤 He tried to frame that ball into a strike.', '🧤 FRAMED! He pulled a ball into the zone.', '🧤 Framing job resisted. He tried to steal that one.'],
-      stab: ['🧤 He dragged that strike out of the zone.', '🧤 He stabbed at a strike and dragged it out.', '🧤 Sloppy catch, right call. He dragged a strike out.'],
       stick: ['🧤 He stuck that strike.', '🧤 He stuck it. That one really was a strike.', '🧤 He stuck it, and you had it.'],
-      drift: ['🧤 He let that ball drift.', '🧤 He let it drift, but it never touched the zone.', '🧤 He let it drift. You had it.'],
     }[fr];
     $('fb-frame').textContent = !call ? MSG[0] : fooled ? MSG[1] : MSG[2];
   }

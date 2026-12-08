@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261208h'
+V = '20261208i'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 
@@ -98,7 +98,7 @@ howto = '''    <h1>How to play Caught Looking</h1>
     </ul>
 
     <h2>Pitch framing</h2>
-    <p>The catcher is always working. He sometimes pulls a close ball back toward the zone to sell it as a strike, or clumsily drags a close strike out of it. He also sticks some strikes and lets some balls drift, so the direction of the mitt gives nothing away. Trust the flight of the ball, not the mitt. The slow-motion replay shows where he moved it.</p>
+    <p>The catcher is always working. After a close pitch he pulls the mitt toward the middle of the zone to sell it as a strike. He sticks real strikes the same way, so a moving mitt gives nothing away. Trust the flight of the ball, not the mitt. The slow-motion replay shows where he moved it.</p>
 
     <h2>Settings</h2>
     <p>Open <b>Settings</b> from the start screen, or tap the pause button during an inning.</p>
