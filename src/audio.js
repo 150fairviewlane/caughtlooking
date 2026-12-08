@@ -3,10 +3,15 @@ export class Sound {
   constructor() { this.ctx = null; this.muted = false; }
 
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    this.unlockSession();
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    // iPad/iPhone can pause the sound when the app is switched away; wake it on return
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    });
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(this.ctx.destination);
@@ -16,6 +21,23 @@ export class Sound {
     this.loadSamples();
     // warm up the speech voices list (some browsers load it lazily)
     if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } catch { /* ignore */ } }
+  }
+
+  // On iPhone/iPad, web sounds obey the Silent switch / Silent Mode, so the game was mute in Safari even with
+  // Sound on in Settings. Asking for "playback" audio (like a video does) makes it play regardless.
+  // Newer Safari has navigator.audioSession for this; older Safari switches over once a real <audio> element plays.
+  unlockSession() {
+    try {
+      if (navigator.audioSession) { navigator.audioSession.type = 'playback'; return; }
+    } catch { /* not supported */ }
+    if (this.silentEl) return;
+    try {
+      const el = document.createElement('audio');
+      el.src = silentWavUrl(); el.loop = true; el.setAttribute('playsinline', ''); el.preload = 'auto';
+      const p = el.play();
+      if (p && p.catch) p.catch(() => { this.silentEl = null; });
+      this.silentEl = el;
+    } catch { /* ignore */ }
   }
 
   // Optional recorded clips. Drop files with these names in assets/audio/ and they replace the built-in sounds.
@@ -153,4 +175,19 @@ export class Sound {
   good() { this.tone([660, 990], 'triangle', 0.12, 0.16); }
   bad() { this.tone([220, 165], 'sawtooth', 0.16, 0.07); }
   tick() { this.tone([1200], 'square', 0.03, 0.03); }
+}
+
+// A half-second of silence as a WAV file, built in memory (used only by unlockSession on older iPads)
+let silentUrl = null;
+function silentWavUrl() {
+  if (silentUrl) return silentUrl;
+  const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  return silentUrl;
 }
