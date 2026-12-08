@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261208d';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261208e';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
@@ -545,12 +545,6 @@ function leatherTexture() {
     g.fillStyle = `rgba(${v < 0.5 ? '40,18,6' : '170,105,60'},${0.05 + Math.random() * 0.08})`;
     g.fillRect(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 2, 1 + Math.random() * 2);
   }
-  // finger-stall seams on the back
-  g.strokeStyle = 'rgba(45,20,8,0.75)'; g.lineWidth = 5;
-  for (const x of [150, 230, 310]) { g.beginPath(); g.moveTo(x, 60); g.quadraticCurveTo(x + 10, 250, x - 10, 440); g.stroke(); }
-  // stitching
-  g.strokeStyle = 'rgba(235,215,180,0.7)'; g.lineWidth = 2; g.setLineDash([7, 7]);
-  g.beginPath(); g.ellipse(250, 270, 205, 190, 0, 0, Math.PI * 2); g.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -564,44 +558,83 @@ function laceTexture() {
 }
 
 export function catchersMitt() {
-  // Back of a left-handed catcher's mitt as seen by the ump: rounded, wider than tall,
-  // with the thumb lobe on the right and the wrist opening at the bottom.
+  // Back of a left-handed catcher's mitt as seen by the ump (local +z faces the ump):
+  // a tall rounded finger section, a separate thumb lobe on the right joined by a laced web,
+  // a thick rolled heel, and the wrist opening on the back where the forearm goes in.
   const g = new THREE.Group();
-  const leather = new THREE.MeshStandardMaterial({ map: leatherTexture(), roughness: 0.46, metalness: 0.02 });
-  const outline = [
-    [-0.02, -0.175], [-0.1, -0.165], [-0.15, -0.1], [-0.168, -0.01], [-0.155, 0.075], [-0.11, 0.135], [-0.035, 0.162],
-    [0.045, 0.158], [0.11, 0.12], [0.145, 0.055], [0.15, -0.015], [0.175, -0.06], [0.19, -0.115], [0.165, -0.16],
-    [0.11, -0.178], [0.05, -0.17],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const shape = new THREE.Shape();
-  shape.moveTo(outline[0].x, outline[0].y);
-  shape.splineThru([...outline.slice(1), outline[0]]);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.028, bevelSegments: 6, curveSegments: 40 });
-  // map leather texture across the mitt's face
-  const uv = geo.attributes.uv;
-  for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) / 0.4 + 0.5, uv.getY(k) / 0.4 + 0.5);
-  geo.computeVertexNormals();
-  // puff the back so it bulges toward the ump like a padded mitt
-  const pos = geo.attributes.position;
-  for (let k = 0; k < pos.count; k++) {
-    const x = pos.getX(k), y = pos.getY(k), z = pos.getZ(k);
-    if (z > 0.03) pos.setZ(k, z + 0.035 * Math.max(0, 1 - (x * x + y * y) / 0.03));
-  }
-  geo.computeVertexNormals();
-  const body = new THREE.Mesh(geo, leather);
-  body.position.z = -0.04;
-  g.add(body);
-  // rim lacing and the thumb seam
+  const leather = new THREE.MeshStandardMaterial({ map: leatherTexture(), roughness: 0.46, metalness: 0.02, side: THREE.DoubleSide });
+  const dark = new THREE.MeshStandardMaterial({ color: '#4a2410', roughness: 0.55 });
   const laceMat = new THREE.MeshStandardMaterial({ map: laceTexture(), roughness: 0.5 });
-  const rimPts = shape.getSpacedPoints(80).map((p) => new THREE.Vector3(p.x * 1.02, p.y * 1.02, 0.0));
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), 120, 0.011, 6, true), laceMat));
-  const seam = new THREE.CatmullRomCurve3([V(0.12, -0.17, 0.045), V(0.11, -0.09, 0.07), V(0.125, -0.01, 0.06), V(0.14, 0.04, 0.04)]);
-  g.add(new THREE.Mesh(new THREE.TubeGeometry(seam, 30, 0.008, 6, false), laceMat));
-  // wrist strap across the opening
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.035, 0.03), new THREE.MeshStandardMaterial({ color: '#2a1408', roughness: 0.55 }));
-  strap.position.set(0.0, -0.135, 0.07); strap.rotation.z = -0.08; g.add(strap);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9a27a', metalness: 0.4, roughness: 0.4 }));
-  pad.position.set(-0.06, -0.133, 0.088); g.add(pad);
+  const shapeOf = (pts) => {
+    const v = pts.map(([x, y]) => new THREE.Vector2(x, y));
+    const sh = new THREE.Shape(); sh.moveTo(v[0].x, v[0].y); sh.splineThru([...v.slice(1), v[0]]);
+    return sh;
+  };
+  // a padded leather lobe: a smooth pillow that follows the outline (front flatter, back domed)
+  const lobe = (sh, cx, cy, front, back, stalls = 0) => {
+    const N = 72, M = 16;
+    const ring = sh.getSpacedPoints(N).slice(0, N);
+    const verts = [], uvs = [], idx = [];
+    for (let j = 0; j <= M; j++) {
+      const th = (j / M) * Math.PI;          // 0 = front center, PI = back center
+      const rad = Math.pow(Math.sin(th), 0.45); // full edges, gently rounded
+      const c = Math.cos(th);
+      for (let i = 0; i < N; i++) {
+        const p = ring[i];
+        const x = cx + (p.x - cx) * rad, y = cy + (p.y - cy) * rad;
+        let z = c > 0 ? -c * front : -c * back;
+        if (stalls && c < 0) z += -c * stalls * (0.5 + 0.5 * Math.cos((2 * Math.PI * (x + 0.075)) / 0.066)) * THREE.MathUtils.smoothstep(y, -0.06, 0.02);
+        verts.push(x, y, z); uvs.push(x / 0.4 + 0.5, y / 0.4 + 0.5);
+      }
+    }
+    for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+      const a = j * N + i, b = j * N + ((i + 1) % N), c2 = (j + 1) * N + i, d = (j + 1) * N + ((i + 1) % N);
+      idx.push(a, c2, b, b, c2, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    // the outline winding decides which way faces point; render both sides to be safe
+    return new THREE.Mesh(geo, leather);
+  };
+  const rim = (sh, scale, r, z) => {
+    const pts = sh.getSpacedPoints(70).map((p) => new THREE.Vector3(p.x * scale, p.y * scale, z));
+    return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 110, r, 6, true), laceMat);
+  };
+  // finger section: taller than wide, rounded top leaning toward the thumb
+  const fingers = shapeOf([
+    [-0.11, -0.13], [-0.158, -0.07], [-0.172, 0.01], [-0.165, 0.09], [-0.132, 0.152], [-0.072, 0.188], [-0.005, 0.19],
+    [0.05, 0.165], [0.083, 0.115], [0.098, 0.05], [0.096, -0.03], [0.078, -0.1], [0.035, -0.14], [-0.04, -0.15],
+  ]);
+  g.add(lobe(fingers, -0.035, 0.03, 0.035, 0.075, 0.012));
+  g.add(rim(fingers, 1.01, 0.01, -0.005));
+  // thumb lobe, lower and set a little forward
+  const thumb = shapeOf([
+    [0.07, -0.135], [0.125, -0.158], [0.172, -0.13], [0.198, -0.065], [0.2, 0.0], [0.183, 0.048], [0.15, 0.066],
+    [0.118, 0.045], [0.1, -0.01], [0.088, -0.08],
+  ]);
+  const th = lobe(thumb, 0.148, -0.05, 0.03, 0.06); th.position.z = -0.008; g.add(th);
+  g.add(rim(thumb, 1.0, 0.009, -0.012));
+  // laced web filling the notch between thumb and fingers
+  const web = shapeOf([[0.075, 0.135], [0.118, 0.098], [0.162, 0.06], [0.128, 0.02], [0.1, 0.03], [0.086, 0.07]]);
+  const wg = new THREE.ExtrudeGeometry(web, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+  const wm = new THREE.Mesh(wg, dark); wm.position.z = -0.045; g.add(wm);
+  for (let i = 0; i < 4; i++) {
+    const t = i / 3, a = new THREE.Vector3(0.082 + t * 0.03, 0.128 - t * 0.09, 0.0), b = new THREE.Vector3(0.12 + t * 0.042, 0.1 - t * 0.075, 0.0);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 2, 0.006, 5, false), laceMat));
+  }
+  // thick rolled heel along the bottom
+  const heel = new THREE.CatmullRomCurve3([V(-0.12, -0.12, 0.0), V(-0.05, -0.152, 0.01), V(0.04, -0.152, 0.012), V(0.12, -0.15, 0.005), V(0.175, -0.125, -0.005)]);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(heel, 40, 0.026, 12, false), leather));
+  // wrist opening on the back (the forearm disappears into it) with the strap above
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.05, 28), new THREE.MeshStandardMaterial({ color: '#160a04', roughness: 0.9 }));
+  hole.scale.set(1.15, 0.62, 1); hole.position.set(0.01, -0.1, 0.069); g.add(hole);
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.032, 0.022), dark);
+  strap.position.set(0.01, -0.052, 0.07); strap.rotation.z = -0.06; g.add(strap);
+  const snap = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.01, 10).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9a27a', metalness: 0.4, roughness: 0.4 }));
+  snap.position.set(-0.05, -0.05, 0.084); g.add(snap);
   g.traverse((o) => { o.castShadow = true; });
   return g;
 }
@@ -628,6 +661,10 @@ export class Catcher {
     for (const k of ['knL', 'knR']) {
       const guard = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.3, 4, 10), gear); guard.position.set(0, -0.2, 0.04); J[k].add(guard);
     }
+    // glove hand lives inside the mitt: hide it (simple body now, real body once it loads)
+    J.handL.visible = false;
+    this.fig.onDress = () => { const h = this.fig.athlete && this.fig.athlete.bones.hand_l; if (h) h.scale.setScalar(0.001); };
+    if (this.fig.athlete) this.fig.onDress();
     this.mitt = catchersMitt();
     this.mitt.scale.setScalar(0.86);
     scene.add(this.mitt);
@@ -670,7 +707,9 @@ export class Catcher {
     // reach the glove hand (left) toward the mitt
     const J = this.fig.j;
     this.fig.root.updateMatrixWorld(true);
-    this.local.copy(this.mitt.position).add(V(0, -0.05, 0.08));
+    // the wrist sits in the opening on the back of the mitt, so the forearm goes into the glove
+    this.mitt.updateMatrixWorld(true);
+    this.local.set(0.01, -0.1, 0.02); this.mitt.localToWorld(this.local);
     J.torso.worldToLocal(this.local);
     armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2), this.fig.armA, this.fig.armB);
     this.fig.sync();

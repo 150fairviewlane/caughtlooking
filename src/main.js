@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208d';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208d';
-import { Sound } from './audio.js?v=20261208d';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208d';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208d';
-import * as board from './board.js?v=20261208d';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208e';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208e';
+import { Sound } from './audio.js?v=20261208e';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208e';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208e';
+import * as board from './board.js?v=20261208e';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208d');
+    const { Stage } = await import('./scene/stage.js?v=20261208e');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -318,10 +318,13 @@ function showFeedback(p, call, rt, r) {
   const fr = framingOn && p.frame ? p.frame.kind : null;
   if (fr) {
     const fooled = call && !r.correct;
-    $('fb-frame').textContent = !call ? (fr === 'frame' ? '🧤 The catcher tried to frame that one into a strike.' : '🧤 The catcher dragged that strike out of the zone.')
-      : fr === 'frame'
-        ? (fooled ? '🧤 FRAMED! He pulled a ball into the zone.' : '🧤 Framing job resisted. He tried to steal that one.')
-        : (fooled ? '🧤 He stabbed at a strike and dragged it out.' : '🧤 Sloppy catch, right call. He dragged a strike out.');
+    const MSG = {
+      frame: ['🧤 He tried to frame that ball into a strike.', '🧤 FRAMED! He pulled a ball into the zone.', '🧤 Framing job resisted. He tried to steal that one.'],
+      stab: ['🧤 He dragged that strike out of the zone.', '🧤 He stabbed at a strike and dragged it out.', '🧤 Sloppy catch, right call. He dragged a strike out.'],
+      stick: ['🧤 He stuck that strike.', '🧤 He stuck it. That one really was a strike.', '🧤 He stuck it, and you had it.'],
+      drift: ['🧤 He let that ball drift.', '🧤 He let it drift, but it never touched the zone.', '🧤 He let it drift. You had it.'],
+    }[fr];
+    $('fb-frame').textContent = !call ? MSG[0] : fooled ? MSG[1] : MSG[2];
   }
   $('fb-frame').classList.toggle('hidden', !fr);
   show('feedback');
@@ -358,7 +361,7 @@ function showResults(results) {
   $('res-best').innerHTML = sum.best
     ? `Best call: pitch ${sum.best.i + 1}, a ${inn.pitches[sum.best.i].mph} mph ${inn.pitches[sum.best.i].typeName.toLowerCase()} only <b>${sum.best.edge.toFixed(1)} in</b> from the edge.`
     : 'Tough day behind the dish. Tomorrow’s a new inning.';
-  const framed = results.filter((r) => r.framed);
+  const framed = results.filter((r) => r.framed === 'frame' || r.framed === 'stab');
   const fl = $('res-framing');
   if (framed.length) {
     const held = framed.filter((r) => r.correct).length;
@@ -370,7 +373,7 @@ function showResults(results) {
     const p = inn.pitches[i];
     const truth = p.call === 'S' ? 'Strike' : 'Ball';
     const yours = r.call ? (r.call === 'S' ? 'strike' : 'ball') : 'no call';
-    const where = (p.swing ? 'swinging' : `${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}`) + (r.framed ? ' 🧤' : '');
+    const where = (p.swing ? 'swinging' : `${Math.abs(p.edgeIn).toFixed(1)}in ${p.edgeIn >= 0 ? 'in' : 'off'}`) + (r.framed === 'frame' || r.framed === 'stab' ? ' 🧤' : '');
     return `<li><span class="${r.correct ? 'ok' : 'no'}">${r.correct ? '✓' : '✕'}</span> ${truth}, ${p.mph} ${p.typeName}, ${where}. You: ${yours}${r.call ? ` (${r.rt.toFixed(2)}s)` : ''}</li>`;
   }).join('');
   $('btn-share').onclick = () => share(sum, results);
@@ -670,7 +673,7 @@ async function share(sum, results) {
     label: S.mode === 'daily' ? `Inning #${inningNumber(today)}` : 'Practice inning',
     dateText: new Date(today + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
     guide: results.some((r) => r.guide), site: SITE,
-    framing: results.some((r) => r.framing) ? { held: results.filter((r) => r.framed && r.correct).length, total: results.filter((r) => r.framed).length } : null,
+    framing: results.some((r) => r.framing) ? { held: results.filter((r) => (r.framed === 'frame' || r.framed === 'stab') && r.correct).length, total: results.filter((r) => r.framed === 'frame' || r.framed === 'stab').length } : null,
     pct: S.mode === 'daily' && standingNow && standingNow.rank > 1 ? standingNow.better_than : null,
   });
   if (shareState && shareState.url) URL.revokeObjectURL(shareState.url);

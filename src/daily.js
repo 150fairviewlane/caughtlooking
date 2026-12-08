@@ -200,29 +200,47 @@ export function generateInning(key) {
 }
 
 // Optional pitch framing. Uses its own random stream so turning it on never changes
-// the day's pitches; it only decides which close pitches the catcher works on.
-// frame = { dx, dy } in meters: how far the mitt moves after the catch.
-//   kind 'frame': a close ball pulled toward the zone (sell it as a strike)
-//   kind 'stab':  a close strike yanked out of the zone (a clumsy catch)
+// the day's pitches; it only decides what the catcher does with the mitt after close pitches.
+// frame = { kind, dx, dy } in meters: how far the mitt moves after the catch.
+//   'frame': close ball pulled toward the zone (sell it as a strike)      - a trick
+//   'stab':  close strike yanked out of the zone (a clumsy catch)          - a trick
+//   'stick': close strike pulled deeper into the zone (keeps it a strike)  - honest
+//   'drift': close ball allowed to drift farther out                       - honest
+// The honest moves mean the mitt's direction never gives the call away.
 function addFraming(key, batters, pitches) {
   const rng = makeRng(key + ':framing');
   for (const p of pitches) {
     const zone = zoneFor(batters[p.batter].height);
     const L = -zone.half - BALL_R, R = zone.half + BALL_R, B = zone.bottom - BALL_R, T = zone.top + BALL_R;
     const roll = rng(), amt = rng();
-    if (p.call === 'B' && p.edgeIn > -4.5 && roll < 0.5) {
-      // nearest point of the zone, then pull a little past the edge
-      const nx = Math.min(R, Math.max(L, p.x)), ny = Math.min(T, Math.max(B, p.y));
-      let dx = nx - p.x, dy = ny - p.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const pull = Math.min(0.11, d + 0.015 + amt * 0.025);
-      p.frame = { kind: 'frame', dx: (dx / d) * pull, dy: (dy / d) * pull };
-    } else if (p.call === 'S' && p.edgeIn < 2.5 && roll < 0.18) {
-      // push out through the nearest edge
-      const opts = [[p.x - L, -1, 0], [R - p.x, 1, 0], [p.y - B, 0, -1], [T - p.y, 0, 1]].sort((a, b) => a[0] - b[0]);
-      const [d, ux, uy] = opts[0];
-      const push = Math.min(0.1, d + 0.03 + amt * 0.03);
-      p.frame = { kind: 'stab', dx: ux * push, dy: uy * push };
+    // unit vector from the ball to the nearest edge, pointing out of the zone
+    const outward = () => {
+      if (p.call === 'B') {
+        const nx = Math.min(R, Math.max(L, p.x)), ny = Math.min(T, Math.max(B, p.y));
+        const dx = p.x - nx, dy = p.y - ny, d = Math.hypot(dx, dy) || 1;
+        return [dx / d, dy / d, d];
+      }
+      const [d, ux, uy] = [[p.x - L, -1, 0], [R - p.x, 1, 0], [p.y - B, 0, -1], [T - p.y, 0, 1]].sort((a, b) => a[0] - b[0])[0];
+      return [ux, uy, d];
+    };
+    if (p.call === 'B' && p.edgeIn > -4.5) {
+      const [ux, uy, d] = outward();
+      if (roll < 0.5) {
+        const pull = Math.min(0.11, d + 0.015 + amt * 0.025);
+        p.frame = { kind: 'frame', dx: -ux * pull, dy: -uy * pull };
+      } else if (roll < 0.64) {
+        const push = 0.02 + amt * 0.025;
+        p.frame = { kind: 'drift', dx: ux * push, dy: uy * push };
+      }
+    } else if (p.call === 'S' && p.edgeIn < 3) {
+      const [ux, uy, d] = outward();
+      if (roll < 0.36) {
+        const pull = 0.025 + amt * 0.03;
+        p.frame = { kind: 'stick', dx: -ux * pull, dy: -uy * pull };
+      } else if (roll < 0.52) {
+        const push = Math.min(0.1, d + 0.03 + amt * 0.03);
+        p.frame = { kind: 'stab', dx: ux * push, dy: uy * push };
+      }
     }
   }
 }

@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261208d'
+V = '20261208e'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 
@@ -101,7 +101,7 @@ howto = '''    <h1>How to play Caught Looking</h1>
     <p>Open <b>Settings</b> from the start screen, or tap the pause button during an inning.</p>
     <ul>
       <li><b>Zone guide</b> draws a faint outline of the strike zone while you play. It’s great for learning, and your share card notes that it was on.</li>
-      <li><b>Pitch framing</b> is an extra challenge. The catcher sometimes pulls a close ball back toward the zone to sell it as a strike, or clumsily drags a close strike out of it. Trust the flight of the ball, not the mitt. The replay shows where he moved it. You can only switch framing between innings.</li>
+      <li><b>Pitch framing</b> is an extra challenge. The catcher sometimes pulls a close ball back toward the zone to sell it as a strike, or clumsily drags a close strike out of it. He also sticks some strikes and lets some balls drift, so the direction of the mitt gives nothing away. Trust the flight of the ball, not the mitt. The replay shows where he moved it. You can only switch framing between innings.</li>
       <li><b>Sound</b> turns the crowd, the mitt pop and the umpire’s strike-three calls on or off.</li>
     </ul>
 
