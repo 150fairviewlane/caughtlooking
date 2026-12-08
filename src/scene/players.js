@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261208l';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261208m';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
@@ -710,6 +710,37 @@ export class Catcher {
     // the wrist sits in the opening on the back of the mitt, so the forearm goes into the glove
     this.mitt.updateMatrixWorld(true);
     this.local.set(0.01, -0.1, 0.02); this.mitt.localToWorld(this.local);
+    // if the mitt is out of arm's reach (wide or high pitches), the catcher scoots forward toward it
+    // (away from the ump, so he doesn't block the view) and leans a little that way. If it's still too
+    // far, the mitt stops at the end of his arm, so the glove never floats free of the hand.
+    const sh = this.fig.j.shL.getWorldPosition(this._sh || (this._sh = new THREE.Vector3()));
+    const reach = (this.fig.armA + this.fig.armB) * 0.96;
+    const v = this.local.clone().sub(sh);
+    if (v.length() > reach) {
+      const side2 = v.x * v.x + v.y * v.y;
+      let fwd = side2 < reach * reach ? v.z + Math.sqrt(reach * reach - side2) : v.z; // world z (negative = toward the pitcher)
+      fwd = Math.max(fwd, -0.3);
+      v.z -= fwd;
+      let move = new THREE.Vector3(0, 0, fwd);
+      const gap = v.length() - reach;
+      if (gap > 0) {
+        const lean = v.clone().normalize().multiplyScalar(gap);
+        lean.x = THREE.MathUtils.clamp(lean.x, -0.1, 0.1); lean.y = THREE.MathUtils.clamp(lean.y, -0.05, 0.12); lean.z = 0;
+        move.add(lean); v.sub(lean);
+      }
+      // root is turned to face the pitcher, so world x and z are mirrored in body space
+      this.fig.body.position.x -= move.x; this.fig.body.position.y += move.y; this.fig.body.position.z -= move.z;
+      this.fig.root.updateMatrixWorld(true);
+      sh.add(move);
+      const left = v.length() - reach;
+      if (left > 0) {
+        // pull the mitt (and the wrist point) back to the end of the arm
+        const back = v.normalize().multiplyScalar(-left);
+        this.mitt.position.add(back); this.local.add(back);
+        this.mitt.updateMatrixWorld(true);
+      }
+      this.shortBy = Math.max(0, left);
+    } else this.shortBy = 0;
     J.torso.worldToLocal(this.local);
     armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2), this.fig.armA, this.fig.armB);
     this.fig.sync();
