@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261208e'
+V = '20261208f'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 
@@ -97,11 +97,13 @@ howto = '''    <h1>How to play Caught Looking</h1>
       <li><b>College</b> 62+</li><li><b>High School</b> 48+</li><li><b>Little League</b> 30+</li><li><b>Sandlot</b> below 30</li>
     </ul>
 
-    <h2>Optional settings</h2>
+    <h2>Pitch framing</h2>
+    <p>The catcher is always working. He sometimes pulls a close ball back toward the zone to sell it as a strike, or clumsily drags a close strike out of it. He also sticks some strikes and lets some balls drift, so the direction of the mitt gives nothing away. Trust the flight of the ball, not the mitt. The slow-motion replay shows where he moved it.</p>
+
+    <h2>Settings</h2>
     <p>Open <b>Settings</b> from the start screen, or tap the pause button during an inning.</p>
     <ul>
       <li><b>Zone guide</b> draws a faint outline of the strike zone while you play. It’s great for learning, and your share card notes that it was on.</li>
-      <li><b>Pitch framing</b> is an extra challenge. The catcher sometimes pulls a close ball back toward the zone to sell it as a strike, or clumsily drags a close strike out of it. He also sticks some strikes and lets some balls drift, so the direction of the mitt gives nothing away. Trust the flight of the ball, not the mitt. The replay shows where he moved it. You can only switch framing between innings.</li>
       <li><b>Sound</b> turns the crowd, the mitt pop and the umpire’s strike-three calls on or off.</li>
     </ul>
 
@@ -136,13 +138,7 @@ faqs = [
  ("When does a new inning come out?", "Every day at midnight Eastern time (ET). A countdown on the results screen shows when the next one is live."),
  ("Does everyone get the same pitches?", "Yes. Everyone gets the same pitchers, batters, pitch types, speeds and locations that day, so scores can be compared fairly."),
  ("Why doesn’t the batter ever swing?", "Every pitch is taken on purpose, so every pitch is a called ball or strike and every pitch is your call. The name comes from the baseball term for a called third strike: the batter was caught looking."),
- ("How is the strike zone defined?", "The zone is the width of the 17-inch plate and runs from 27% to 53.5% of the batter’s height, so it changes with each hitter. A pitch is a strike if any part of the ball touches the zone."),
- ("How is my score calculated?", "Each pitch is worth up to 10 points: 6 for the right call, up to 2.5 for speed, and up to 1.5 for tough pitches near the edge of the zone. The inning is scored out of 100."),
- ("What do the ranks mean?", "Your score earns a rank: Sandlot, Little League (30+), High School (48+), College (62+), Double-A (75+), Triple-A (85+), The Show (93+) and Super Ump (98+)."),
- ("Can I pause the game?", "Yes. Tap the pause button at the top of the screen. If a pitch is already in flight, the game pauses right after you call it. Your daily progress is saved if you leave the page."),
- ("Where are the settings?", "Tap Settings on the start screen, or the pause button during an inning. You can turn sound, the zone guide and pitch framing on or off there."),
- ("What is pitch framing?", "An optional challenge. The catcher sometimes moves his mitt after the catch to make a close ball look like a strike, or drags a close strike out of the zone. Good umpires call where the ball crossed the plate, not where it was caught."),
- ("What is the zone guide?", "An optional faint outline of the strike zone shown while you play. It’s for learning, and your share card notes when it was on."),
+ ("How do I play?", "Tap Ball or Strike as each pitch reaches the plate. The rules, strike zone, scoring, ranks, pitch framing and settings are all on the How to play page."),
  ("Can I play more than one inning a day?", "The daily inning counts once. After that, you can play unlimited practice innings with random pitches."),
  ("Is there a leaderboard?", "Yes. After you finish the daily inning you’ll see what percent of players you beat, and you can add a name to the daily and weekly leaderboards. You can also sign in with X to show your handle."),
  ("Can I get a daily reminder?", "Yes. On the results screen, tap Remind me every day to add a daily calendar reminder."),
@@ -163,14 +159,7 @@ about = f'''    <h1>About Caught Looking</h1>
     <h2>Why an umpire game?</h2>
     <p>Everyone watching a game has an opinion on balls and strikes. Caught Looking lets you find out how good your eye really is. You get the umpire’s view from behind the catcher, real pitch movement (four-seamers, sinkers, cutters, sliders, sweepers, curveballs, changeups and splitters), and a strike zone that’s measured exactly. Then you get an honest scorecard.</p>
 
-    <h2>How it works</h2>
-    <ul>
-      <li><b>One inning a day.</b> A new half-inning unlocks at midnight Eastern time, the same for every player.</li>
-      <li><b>No swings.</b> Every pitch is a called ball or strike. Three strikeouts end the inning.</li>
-      <li><b>Accuracy and speed.</b> You score up to 10 points a pitch for the right call, a quick call and tough pitches on the edge.</li>
-      <li><b>Share and compare.</b> Share a result card with your score and rank, see where you rank on the daily leaderboard, and keep your streak going.</li>
-    </ul>
-    <p>New to the game? Start with <a href="how-to-play.html">how to play</a> or the <a href="faq.html">FAQ</a>.</p>
+    <p>One half-inning a day, the same pitches for everyone, scored on accuracy and speed. The full rules are on <a href="how-to-play.html">How to play</a>, and common questions are in the <a href="faq.html">FAQ</a>.</p>
 
     <h2>Built in the browser</h2>
     <p>Caught Looking runs entirely in your web browser with real-time 3D graphics (three.js and WebGL). There’s nothing to install, and it works on phones, tablets and computers. Every pitch is simulated with real flight physics, including gravity, movement, speed and release point. The ballpark, players and sounds were made for the game or come from free, openly licensed sources.</p>
@@ -193,7 +182,7 @@ privacy = f'''    <h1>Privacy</h1>
     <p class="lede">Short version: Caught Looking has no ads and no tracking. Most of what it remembers stays in your browser. The leaderboard stores your scores and the name you choose, and nothing else unless you sign in or ask for reminders.</p>
 
     <h2>Stored in your browser</h2>
-    <p>The game uses your browser’s local storage to remember your daily results, your streak, your settings (sound, zone guide, pitch framing) and a random ID for your device. That ID isn’t tied to your name or any account. Clearing your browser data removes all of it.</p>
+    <p>The game uses your browser’s local storage to remember your daily results, your streak, your settings (sound, zone guide) and a random ID for your device. That ID isn’t tied to your name or any account. Clearing your browser data removes all of it.</p>
 
     <h2>The leaderboard</h2>
     <p>When you finish the daily inning, the game sends your score, number of correct calls, average reaction time, a summary of your pitch-by-pitch results, whether the zone guide was on, and your random device ID to our leaderboard database, so it can tell you how you rank. If you add a name (and optionally an X handle), it’s shown on the public leaderboard.</p>
@@ -227,7 +216,7 @@ pages = [
   ("how-to-play.html", "How to Play Caught Looking: Rules, Strike Zone, Scoring & Tips",
    "Learn how to play Caught Looking, the daily baseball umpire game: call balls and strikes, how the strike zone and scoring work, ranks, pitch framing and tips for calling low pitches.", howto, howto_ld),
   ("faq.html", "Caught Looking FAQ: The Daily Umpire Game",
-   "Answers about Caught Looking, the free daily umpire game: when new innings come out, how scoring and the strike zone work, settings, pausing, the leaderboard and more.", faq_body, faq_ld),
+   "Answers about Caught Looking, the free daily umpire game: when new innings come out, the leaderboard, reminders and more.", faq_body, faq_ld),
   ("about.html", "About Caught Looking: A Free Daily Baseball Umpire Game",
    "Caught Looking puts you behind the plate as the umpire. One half-inning a day, the same pitches for everyone, scored on accuracy and speed. Free in your browser.", about, about_ld),
   ("privacy.html", "Privacy | Caught Looking",
@@ -274,7 +263,7 @@ Key facts:
 - Strike zone: the width of the 17-inch plate, from 27% to 53.5% of the batter's height. A pitch is a strike if any part of the ball touches the zone.
 - Scoring per pitch: 6 points for the right call, up to 2.5 for speed, up to 1.5 for pitches near the edge (10 maximum).
 - Ranks: Sandlot, Little League, High School, College, Double-A, Triple-A, The Show, Super Ump (98+).
-- Optional settings: zone guide, pitch framing (the catcher tries to steal or lose close calls), sound.
+- Pitch framing is always on (the catcher tries to steal or lose close calls). Optional settings: zone guide, sound.
 - Features: slow-motion replay, shareable result card, daily leaderboard, streaks, unlimited practice innings, daily reminders.
 - Independent game; not affiliated with MLB. All players are fictional and the parks use no real logos or trademarks.
 

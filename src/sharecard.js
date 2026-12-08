@@ -77,9 +77,9 @@ export async function drawShareCard({ score, rank, correct, n, avgRt, kinds, ks,
   g.fillStyle = C.cream; g.font = `700 40px ${body}`;
   const stats = `${correct}/${n} calls right` + (avgRt ? `  ·  ${avgRt.toFixed(2)}s avg` : '') + (guide ? '  ·  zone guide on' : '');
   g.fillText(stats, W / 2, gridBottom + 64);
-  if (framing) {
+  if (framing && framing.total) {
     g.fillStyle = C.yellow; g.font = `700 32px ${body}`;
-    g.fillText(framing.total ? `🧤 Beat ${framing.held} of ${framing.total} framing jobs` : '🧤 Pitch framing on', W / 2, Math.min(gridBottom + 110, H - 198));
+    g.fillText(`🧤 Beat ${framing.held} of ${framing.total} framing jobs`, W / 2, Math.min(gridBottom + 110, H - 198));
   }
 
   // footer

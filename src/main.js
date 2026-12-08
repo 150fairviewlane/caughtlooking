@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208e';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208e';
-import { Sound } from './audio.js?v=20261208e';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208e';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208e';
-import * as board from './board.js?v=20261208e';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208f';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208f';
+import { Sound } from './audio.js?v=20261208f';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208f';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208f';
+import * as board from './board.js?v=20261208f';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208e');
+    const { Stage } = await import('./scene/stage.js?v=20261208f');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -69,23 +69,12 @@ function syncGuide() {
 }
 function toggleGuide() { guideOn = !guideOn; store.set('cl:guide', guideOn); syncGuide(); }
 
-// Optional pitch framing: the catcher sometimes moves the mitt after the catch to fool you.
-let framingOn = !!store.get('cl:framing');
-function syncFraming() {
-  $('btn-framing').setAttribute('aria-pressed', framingOn);
-  const locked = inningLive();
-  $('btn-framing').classList.toggle('locked', locked);
-  $('framing-sub').textContent = locked ? 'Locked until this inning ends, so your score uses one setting' : 'Catcher tries to fool you on close pitches';
-  if (stage) stage.setFraming(framingOn);
-}
+// Pitch framing is always on: the catcher sometimes moves the mitt after the catch to fool you.
+const framingOn = true;
+function syncFraming() { if (stage) stage.setFraming(true); }
 // an inning is under way (pitches left and the game screen is up)
 function inningLive() {
   return !!S.inning && !$('hud').classList.contains('hidden') && S.idx < S.inning.pitches.length && S.phase !== 'done';
-}
-function toggleFraming() {
-  // locked mid-inning, so a score always reflects one setting
-  if (inningLive()) { toast('Change framing between innings'); return; }
-  framingOn = !framingOn; store.set('cl:framing', framingOn); syncFraming();
 }
 
 // ---------- daily streak ----------
@@ -143,14 +132,14 @@ function openMenu() {
   show('settings');
 }
 function closeMenu() {
-  hide('settings'); hide('help');
+  hide('settings');
   S.menuOpen = false;
   const how = S.paused; S.paused = false;
   if (how === 'pitch') { S.phase = 'idle'; show('controls'); setTimeout(nextPitch, 500); }
   else if (how === 'feedback') { S.phase = 'feedback'; }
 }
 function quitInning() {
-  hide('settings'); hide('help');
+  hide('settings');
   S.menuOpen = false; S.paused = false; S.menuPending = false;
   S.pitchToken++;
   clearTimeout(S.timer);
@@ -175,8 +164,6 @@ function startGame(mode) {
     if (saved && saved.finished) { showResults(saved.results); return; }
     if (saved && saved.results) {
       S.results = saved.results; S.idx = saved.results.length;
-      // resuming a half-played inning keeps the framing setting it started with
-      if (S.results.length && 'framing' in S.results[0] && S.results[0].framing !== framingOn) { framingOn = S.results[0].framing; syncFraming(); }
     }
   }
   $('intro').classList.add('hidden');
@@ -367,7 +354,7 @@ function showResults(results) {
     const held = framed.filter((r) => r.correct).length;
     fl.innerHTML = `🧤 Framing: you resisted <b>${held} of ${framed.length}</b> catcher tricks.`;
     show('res-framing');
-  } else if (results.some((r) => r.framing)) { fl.textContent = '🧤 Framing was on, but the catcher played it straight today.'; show('res-framing'); }
+  } else if (results.some((r) => r.framing)) { fl.textContent = '🧤 The catcher played it straight today. No framing tricks.'; show('res-framing'); }
   else hide('res-framing');
   $('res-list').innerHTML = results.map((r, i) => {
     const p = inn.pitches[i];
@@ -775,7 +762,6 @@ $('btn-settings-results').addEventListener('click', openMenu);
 $('btn-resume').addEventListener('click', closeMenu);
 $('btn-settings-close').addEventListener('click', closeMenu);
 $('btn-quit').addEventListener('click', quitInning);
-$('set-help').addEventListener('click', () => show('help'));
 $('set-sound').addEventListener('click', toggleSound);
 // switching apps mid-inning pauses before the next pitch is released
 document.addEventListener('visibilitychange', () => { if (document.hidden && inningLive() && !S.menuOpen) openMenu(); });
@@ -783,8 +769,6 @@ $('share-native').addEventListener('click', shareNative);
 $('share-copy').addEventListener('click', copyShareLink);
 $('share-close').addEventListener('click', () => hide('share-sheet'));
 $('btn-guide').addEventListener('click', toggleGuide);
-$('btn-framing').addEventListener('click', toggleFraming);
-$('btn-help-close').addEventListener('click', () => hide('help'));
 $('btn-board').addEventListener('click', openBoard);
 $('btn-board-intro').addEventListener('click', openBoard);
 $('board-close').addEventListener('click', () => { hide('board'); if ($('claim').dataset.slot === 'board-claim-slot') hide('claim'); });

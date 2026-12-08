@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Caught Looking", "url": "https://caughtlookinggame.com/"}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Caught Looking", "url": "https://caughtlookinggame.com/", "description": "A free daily baseball umpire game. You're behind the plate for one half-inning a day: call every pitch a ball or a strike, scored on accuracy and speed. Same pitches for everyone; a new inning every day at midnight Eastern.", "applicationCategory": "GameApplication", "genre": ["Sports", "Baseball", "Daily puzzle"], "gamePlatform": "Web browser", "operatingSystem": "Any (web browser)", "playMode": "SinglePlayer", "isAccessibleForFree": true, "inLanguage": "en", "image": "https://caughtlookinggame.com/assets/og-image.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
   <link rel="sitemap" type="application/xml" href="sitemap.xml" />
-  <link rel="stylesheet" href="styles.css?v=20261208e" />
+  <link rel="stylesheet" href="styles.css?v=20261208f" />
   <script type="importmap">
     {
       "imports": {
@@ -156,19 +156,6 @@
     </div>
   </section>
 
-  <section id="help" class="sheet hidden">
-    <div class="card">
-      <h2>How it works</h2>
-      <p>Each day there's one half-inning. The pitcher throws until three batters strike out. Walks can load the bases, but only strikeouts end the inning.</p>
-      <p><b>The zone</b> runs from 27% to 53.5% of each batter's height, and a pitch is a strike if any part of the ball touches it. After every call you'll see where it crossed.</p>
-      <p><b>Scoring.</b> Up to 10 points a pitch: right call (6), speed (up to 2.5), and a bonus for tough pitches on the edge (up to 1.5).</p>
-      <p><b>Keys:</b> ← / B for ball, → / S for strike, Enter for next, R for a slow-motion replay.</p>
-      <p><b>Zone guide</b> shows a faint outline of the strike zone during pitches. Great for learning; your share card will note it was on.</p>
-      <p><b>Pitch framing</b> (optional challenge). The catcher sometimes sneaks the mitt back toward the zone after a close ball, or clumsily drags a close strike out of it. He also moves the mitt on some pitches for no reason at all, so which way it moves tells you nothing. Call where the ball <i>crossed the plate</i>, not where the mitt ends up. The replay marks where he moved it with a yellow ring.</p>
-      <p>Turn both on or off in <b>Settings</b>. <a href="how-to-play.html">Full guide, ranks and tips →</a></p>
-      <button class="primary" id="btn-help-close">GOT IT</button>
-    </div>
-  </section>
 
   <section id="settings" class="sheet hidden" aria-label="Settings">
     <div class="card settings-card">
@@ -178,11 +165,9 @@
       <div class="set-list">
         <button id="set-sound" class="set-row" aria-pressed="true"><span><b>Sound</b><small>Crowd, mitt pop and the ump’s calls</small></span><i class="sw"></i></button>
         <button id="btn-guide" class="set-row" aria-pressed="false"><span><b>Zone guide</b><small>Faint strike-zone outline while you play</small></span><i class="sw"></i></button>
-        <button id="btn-framing" class="set-row" aria-pressed="false"><span><b>Pitch framing</b><small id="framing-sub">Catcher tries to fool you on close pitches</small></span><i class="sw"></i></button>
       </div>
       <div class="info-list">
-        <button id="set-help" class="info-row">📘 Quick rules</button>
-        <a class="info-row" href="how-to-play.html">🧢 How to play</a>
+        <a class="info-row" href="how-to-play.html">📘 How to play</a>
         <a class="info-row" href="faq.html">❓ FAQ</a>
         <a class="info-row" href="about.html">⚾ About</a>
         <a class="info-row" href="privacy.html">🔒 Privacy</a>
@@ -264,6 +249,6 @@
   </form>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261208e"></script>
+  <script type="module" src="src/main.js?v=20261208f"></script>
 </body>
 </html>

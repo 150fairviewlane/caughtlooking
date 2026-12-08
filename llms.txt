@@ -8,7 +8,7 @@ Key facts:
 - Strike zone: the width of the 17-inch plate, from 27% to 53.5% of the batter's height. A pitch is a strike if any part of the ball touches the zone.
 - Scoring per pitch: 6 points for the right call, up to 2.5 for speed, up to 1.5 for pitches near the edge (10 maximum).
 - Ranks: Sandlot, Little League, High School, College, Double-A, Triple-A, The Show, Super Ump (98+).
-- Optional settings: zone guide, pitch framing (the catcher tries to steal or lose close calls), sound.
+- Pitch framing is always on (the catcher tries to steal or lose close calls). Optional settings: zone guide, sound.
 - Features: slow-motion replay, shareable result card, daily leaderboard, streaks, unlimited practice innings, daily reminders.
 - Independent game; not affiliated with MLB. All players are fictional and the parks use no real logos or trademarks.
 

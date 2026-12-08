@@ -149,7 +149,6 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 .toggle { display: block; margin: 12px auto 0; background: var(--paper2); color: var(--ink); font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; min-height: 40px; }
 .toggle[aria-pressed="true"] { background: var(--teal); color: var(--paper); }
-#help .toggle { margin: 6px 0 16px; }
 
 /* ---- layout: keep the HUD cards off the stadium scoreboard ---- */
 .brand-logo { pointer-events: auto; width: 104px; height: auto; filter: drop-shadow(0 3px 6px rgba(0,0,0,.35)); }
@@ -271,7 +270,6 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 
 /* pause + settings */
 #settings { z-index: 6; }
-#help { z-index: 7; }
 .menu-btn svg { width: 18px; height: 18px; }
 .settings-card h2 { text-align: center; }
 .settings-note { text-align: center; margin: -4px 0 12px; font-weight: 700; }
