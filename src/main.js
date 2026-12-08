@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208i';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208i';
-import { Sound } from './audio.js?v=20261208i';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208i';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208i';
-import * as board from './board.js?v=20261208i';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208j';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208j';
+import { Sound } from './audio.js?v=20261208j';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208j';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208j';
+import * as board from './board.js?v=20261208j';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -42,7 +42,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208i');
+    const { Stage } = await import('./scene/stage.js?v=20261208j');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -760,6 +760,12 @@ $('btn-settings-results').addEventListener('click', openMenu);
 $('btn-resume').addEventListener('click', closeMenu);
 $('btn-settings-close').addEventListener('click', closeMenu);
 $('btn-quit').addEventListener('click', quitInning);
+// Logo = home. A practice inning just ends. The daily inning opens the pause menu instead, which
+// waits for a pitch in flight and offers "Leave this inning", so nobody can peek at a pitch and bail.
+$('btn-home').addEventListener('click', () => {
+  if (S.mode === 'daily' && inningLive()) { openMenu(); return; }
+  quitInning();
+});
 $('set-sound').addEventListener('click', toggleSound);
 // switching apps mid-inning pauses before the next pitch is released
 document.addEventListener('visibilitychange', () => { if (document.hidden && inningLive() && !S.menuOpen) openMenu(); });
