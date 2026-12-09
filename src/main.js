@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261208m';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261208m';
-import { Sound } from './audio.js?v=20261208m';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261208m';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261208m';
-import * as board from './board.js?v=20261208m';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261209a';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261209a';
+import { Sound } from './audio.js?v=20261209a';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261209a';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261209a';
+import * as board from './board.js?v=20261209a';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -22,6 +22,21 @@ const S = {
 };
 
 // ---------- boot ----------
+// iPad Safari ignores user-scalable=no, so a pinch or double-tap could zoom the whole game and leave it stuck.
+// Block those gestures, and if the page ever loads or ends up zoomed, snap it back to normal size.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+function unzoom() {
+  const vv = window.visualViewport;
+  if (!vv || vv.scale <= 1.01) return;
+  const m = document.querySelector('meta[name=viewport]');
+  const c = m.getAttribute('content');
+  m.setAttribute('content', c.replace(/maximum-scale=[\d.]+/, 'maximum-scale=1.0001'));
+  setTimeout(() => m.setAttribute('content', c), 50);
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(unzoom, 400));
+window.addEventListener('pageshow', unzoom);
+
 async function boot() {
   const daily = generateInning(today);
   $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -42,7 +57,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261208m');
+    const { Stage } = await import('./scene/stage.js?v=20261209a');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());

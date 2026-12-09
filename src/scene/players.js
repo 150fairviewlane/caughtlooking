@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261208m';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261209a';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
@@ -483,12 +483,35 @@ export class Batter {
   }
   pose(hand, dir) {
     const J = this.fig.j;
-    const hR = hand, hL = this.h.copy(hand).add(V(0.035, -0.07, 0.02));
+    // stack the bottom hand right under the top hand along the bat
+    const hR = this._hR || (this._hR = new THREE.Vector3());
+    hR.copy(hand);
+    const hL = this.h.copy(hand).addScaledVector(dir, -0.085);
     armIK(J.shR, J.elR, hR, V(-0.6, -1.0, -0.6), this.fig.armA, this.fig.armB);
     armIK(J.shL, J.elL, hL, V(0.3, -1.0, 0.5), this.fig.armA, this.fig.armB);
-    this.bat.position.copy(hR).add(V(0, -0.03, 0));
-    this.bat.quaternion.setFromUnitVectors(UP, dir);
     this.fig.sync();
+    const A = this.fig.athlete;
+    if (A && A.bones.middle_02_r && A.bones.middle_02_l) {
+      // run the bat through the middle of both fists (between the palm and the curled fingers)
+      const grip = (s, out) => {
+        const a = A.bones['hand_' + s].getWorldPosition(new THREE.Vector3());
+        A.bones['middle_02_' + s].getWorldPosition(out);
+        out.lerp(a, 0.35);
+        return J.torso.worldToLocal(out);
+      };
+      const top = grip('r', this._gt || (this._gt = new THREE.Vector3()));
+      const bot = grip('l', this._gb || (this._gb = new THREE.Vector3()));
+      const axis = top.clone().sub(bot);
+      // keep the stance's bat angle, nudged toward the line between the fists
+      const d = axis.lengthSq() > 0.0016 ? dir.clone().lerp(axis.normalize(), 0.25).normalize() : dir;
+      this.bat.quaternion.setFromUnitVectors(UP, d);
+      // centre the handle between the fists; the knob sticks out just below the bottom hand
+      const mid = top.clone().add(bot).multiplyScalar(0.5);
+      this.bat.position.copy(mid).addScaledVector(d, 0.005);
+    } else {
+      this.bat.position.copy(hR).add(V(0, -0.03, 0));
+      this.bat.quaternion.setFromUnitVectors(UP, dir);
+    }
   }
   setBatter(b) {
     this.mirror.scale.x = b.hand === 'L' ? -1 : 1;
