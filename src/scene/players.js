@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261209c';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261209d';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
@@ -458,6 +459,33 @@ const D_CONTACT = V(-0.25, 0.02, 0.97).normalize();
 const D_FINISH = V(0.35, 0.5, -0.8).normalize();
 const UP = V(0, 1, 0);
 
+// A batting-gloved fist closed around the handle. Local frame: the bat runs along +y through the
+// origin, the palm/wrist side is +z, the knuckles and wrapped fingers are on -z.
+function battingFist(color) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
+  const seam = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.82), roughness: 0.8 });
+  // back of the hand / palm block that the handle passes through
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.088, 0.062, 3, 0.017), m);
+  palm.position.set(0.002, 0, 0.012); g.add(palm);
+  // four fingers wrapped over the front of the handle, slightly staggered like a real grip
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, 0.03, 4, 10), i % 2 ? m : seam);
+    f.rotation.z = Math.PI / 2;
+    f.position.set(-0.002 + i * 0.0015, 0.031 - i * 0.0205, -0.02);
+    g.add(f);
+  }
+  // thumb wrapping over the top of the fingers
+  const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.03, 4, 10), m);
+  th.rotation.set(0.5, 0, Math.PI / 2 - 0.35);
+  th.position.set(0.016, 0.03, -0.006); g.add(th);
+  // glove cuff at the wrist
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.03, 14), seam);
+  cuff.rotation.x = Math.PI / 2; cuff.position.set(0, -0.004, 0.05); g.add(cuff);
+  for (const o of g.children) o.castShadow = true;
+  return g;
+}
+
 export class Batter {
   constructor(scene) {
     this.mirror = new THREE.Group(); scene.add(this.mirror);
@@ -475,8 +503,14 @@ export class Batter {
     this.fig.root.position.set(-0.98, 0, -0.22);
     this.fig.root.rotation.y = Math.PI / 2;
     this.holder.add(this.fig.root);
-    // close the fingers around the handle (the default curl is only relaxed)
-    this.fig.onDress = () => { if (this.fig.athlete) this.fig.athlete.curl(0.85); };
+    // the model's own hands can't close around a bat convincingly, so hide them and use gloved fists
+    this.fists = [battingFist('#f2f2f2'), battingFist('#f2f2f2')];
+    for (const f of this.fists) { f.visible = false; this.fig.j.torso.add(f); }
+    this.fig.onDress = () => {
+      const A = this.fig.athlete; if (!A) return;
+      for (const sd of ['r', 'l']) A.bones['hand_' + sd].scale.setScalar(0.001);
+      for (const f of this.fists) f.visible = true;
+    };
     if (this.fig.athlete) this.fig.onDress();
     const bat = makeBat();
     this.bat = bat;
@@ -488,51 +522,41 @@ export class Batter {
     const J = this.fig.j;
     // Grip points on the bat: top hand at `hand`, bottom hand stacked right under it along the bat.
     const gTop = this._gTop || (this._gTop = new THREE.Vector3()), gBot = this._gBot || (this._gBot = new THREE.Vector3());
-    gTop.copy(hand); gBot.copy(hand).addScaledVector(dir, -0.085);
-    const tR = this._tR || (this._tR = new THREE.Vector3()), tL = this._tL || (this._tL = new THREE.Vector3());
-    tR.copy(gTop); tL.copy(gBot);
+    gTop.copy(hand); gBot.copy(hand).addScaledVector(dir, -0.09);
     const A = this.fig.athlete;
-    // The IK places the wrists, but the bat has to sit in the fists. Measure how far each fist is from
-    // its wrist and move the wrist targets so the fists land on the bat line (a few passes converge).
-    const passes = A && A.bones.middle_02_r && A.bones.middle_02_l ? 4 : 1;
-    for (let i = 0; i < passes; i++) {
+    if (!A) {
+      armIK(J.shR, J.elR, gTop, V(-0.6, -1.0, -0.6), this.fig.armA, this.fig.armB);
+      armIK(J.shL, J.elL, gBot, V(0.3, -1.0, 0.5), this.fig.armA, this.fig.armB);
+      this.fig.sync();
+      this.bat.position.copy(gTop).add(V(0, -0.03, 0));
+      this.bat.quaternion.setFromUnitVectors(UP, dir);
+      return;
+    }
+    // Each wrist sits a fist's depth off the bat, on the side facing its own shoulder; two passes
+    // let that side settle as the arm moves.
+    const WR = 0.05;
+    const side = (from, g, out) => { out.copy(from).sub(g); out.addScaledVector(dir, -out.dot(dir)); return out.normalize(); };
+    const nR = side(J.shR.position, gTop, this._nR || (this._nR = new THREE.Vector3()));
+    const nL = side(J.shL.position, gBot, this._nL || (this._nL = new THREE.Vector3()));
+    const tR = this._tR || (this._tR = new THREE.Vector3()), tL = this._tL || (this._tL = new THREE.Vector3());
+    const w = new THREE.Vector3();
+    for (let i = 0; i < 2; i++) {
+      tR.copy(gTop).addScaledVector(nR, WR); tL.copy(gBot).addScaledVector(nL, WR);
       armIK(J.shR, J.elR, tR, V(-0.6, -1.0, -0.6), this.fig.armA, this.fig.armB);
       armIK(J.shL, J.elL, tL, V(0.3, -1.0, 0.5), this.fig.armA, this.fig.armB);
       this.fig.sync();
-      if (passes === 1) break;
-      this.wrapHands(dir);
-      if (i === passes - 1) break;
-      for (const [s, t, g] of [['r', tR, gTop], ['l', tL, gBot]]) {
-        const fist = J.torso.worldToLocal(A.bones['middle_02_' + s].getWorldPosition(new THREE.Vector3()).lerp(A.bones['hand_' + s].getWorldPosition(new THREE.Vector3()), 0.35));
-        t.add(g.clone().sub(fist)); // move the wrist target by however far the fist missed
-      }
+      side(J.torso.worldToLocal(A.bones.hand_r.getWorldPosition(w)), gTop, nR);
+      side(J.torso.worldToLocal(A.bones.hand_l.getWorldPosition(w)), gBot, nL);
     }
-    if (passes > 1) {
-      this.bat.quaternion.setFromUnitVectors(UP, dir);
-      this.bat.position.copy(gTop).add(gBot).multiplyScalar(0.5).addScaledVector(dir, 0.005);
-    } else {
-      this.bat.position.copy(gTop).add(V(0, -0.03, 0));
-      this.bat.quaternion.setFromUnitVectors(UP, dir);
-    }
-  }
-  // Turn each hand so the bat lies across the palm, along the knuckle line (the axis the fingers curl
-  // around), keeping the hand's own twist. Without this the bat ran along the hand like a claw.
-  wrapHands(dir) {
-    const A = this.fig.athlete, body = this.fig.body, J = this.fig.j;
-    const chain = (o, out) => { out.identity(); for (; o && o !== body; o = o.parent) out.premultiply(o.quaternion); return out; };
-    const qT = chain(J.torso, new THREE.Quaternion());
-    const bat = dir.clone().applyQuaternion(qT).normalize(); // bat direction in body space
-    const qB = new THREE.Quaternion(), qP = new THREE.Quaternion(), r = new THREE.Quaternion();
-    for (const s of ['r', 'l']) {
-      const bone = A.bones['hand_' + s];
-      chain(bone, qB);
-      const x = new THREE.Vector3(1, 0, 0).applyQuaternion(qB);
-      const target = x.dot(bat) >= 0 ? bat : bat.clone().negate();
-      r.setFromUnitVectors(x, target);
-      qB.premultiply(r);
-      chain(bone.parent, qP);
-      bone.quaternion.copy(qP.invert().multiply(qB));
-      bone.updateMatrixWorld(true);
+    this.bat.quaternion.setFromUnitVectors(UP, dir);
+    this.bat.position.copy(gTop).add(gBot).multiplyScalar(0.5);
+    // fists: +y along the bat, +z toward the wrist
+    const m = this._m || (this._m = new THREE.Matrix4()), x = new THREE.Vector3();
+    for (const [f, g, n] of [[this.fists[0], gTop, nR], [this.fists[1], gBot, nL]]) {
+      x.crossVectors(dir, n).normalize();
+      m.makeBasis(x, dir, n);
+      f.quaternion.setFromRotationMatrix(m);
+      f.position.copy(g);
     }
   }
   setBatter(b) {
