@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261209d'
+V = '20261209e'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 
@@ -84,17 +84,17 @@ howto = '''    <h1>How to play Caught Looking</h1>
     <table>
       <thead><tr><th>Part</th><th>Points</th><th>How it works</th></tr></thead>
       <tbody>
-        <tr><td>Right call</td><td>6</td><td>Miss the call or run out of time and the pitch is worth 0.</td></tr>
-        <tr><td>Speed</td><td>up to 2.5</td><td>Full points for calls within about 0.35 seconds of the ball crossing, fading to none at 1.5 seconds. You have 2.5 seconds before it counts as no call.</td></tr>
-        <tr><td>Toughness</td><td>up to 1.5</td><td>Pitches on the edge are worth more. Within half an inch of the edge earns the full bonus.</td></tr>
+        <tr><td>Right call</td><td>7</td><td>Miss the call or run out of time and the pitch is worth 0.</td></tr>
+        <tr><td>Speed</td><td>up to 3</td><td>Full points for calls within 0.4 seconds of the ball crossing, fading to none at 1.5 seconds. You have 2.5 seconds before it counts as no call.</td></tr>
+        <tr><td>Tough pitches</td><td>extra time</td><td>Pitches near the edge of the zone give you more time to think: within an inch of the edge, you still get full speed points up to 0.6 seconds.</td></tr>
       </tbody>
     </table>
     <p>Your result grid uses colors: <span class="sq g"></span> right and quick (under 0.8 seconds, which is par), <span class="sq y"></span> right but slow, <span class="sq r"></span> wrong, <span class="sq k"></span> no call.</p>
 
     <h2>Ranks</h2>
     <ul class="ranks">
-      <li><b>Super Ump</b> 98+</li><li><b>The Show</b> 93+</li><li><b>Triple-A</b> 85+</li><li><b>Double-A</b> 75+</li>
-      <li><b>College</b> 62+</li><li><b>High School</b> 48+</li><li><b>Little League</b> 30+</li><li><b>Sandlot</b> below 30</li>
+      <li><b>Super Ump</b> 99+</li><li><b>The Show</b> 94+</li><li><b>Triple-A</b> 88+</li><li><b>Double-A</b> 80+</li>
+      <li><b>College</b> 70+</li><li><b>High School</b> 55+</li><li><b>Little League</b> 35+</li><li><b>Sandlot</b> below 35</li>
     </ul>
 
     <h2>Pitch framing</h2>
@@ -255,14 +255,14 @@ open(os.path.join(ROOT, 'sitemap.xml'), 'w').write('<?xml version="1.0" encoding
     f'  <url><loc>{SITE}/{u}</loc><lastmod>{UPDATED}</lastmod><changefreq>{c}</changefreq><priority>{p}</priority></url>\n' for u, p, c in urls) + '</urlset>\n')
 open(os.path.join(ROOT, 'llms.txt'), 'w').write(f'''# Caught Looking
 
-> Caught Looking ({SITE}) is a free daily baseball umpire game played in the web browser. The player is the home-plate umpire for one half-inning a day and calls every pitch a ball or a strike (batters never swing). Calls are scored on accuracy, speed and difficulty, out of 100. A new inning is released every day at midnight Eastern time, the same pitches for every player, like Wordle for baseball fans.
+> Caught Looking ({SITE}) is a free daily baseball umpire game played in the web browser. The player is the home-plate umpire for one half-inning a day and calls every pitch a ball or a strike (batters never swing). Calls are scored on accuracy and speed (with extra time on pitches near the edge), out of 100. A new inning is released every day at midnight Eastern time, the same pitches for every player, like Wordle for baseball fans.
 
 Key facts:
 - Free, no download, no account required. Works on phones, tablets and computers.
 - Three strikeouts end the inning; innings are usually 12 to 24 pitches.
 - Strike zone: the width of the 17-inch plate, from 27% to 53.5% of the batter's height. A pitch is a strike if any part of the ball touches the zone.
-- Scoring per pitch: 6 points for the right call, up to 2.5 for speed, up to 1.5 for pitches near the edge (10 maximum).
-- Ranks: Sandlot, Little League, High School, College, Double-A, Triple-A, The Show, Super Ump (98+).
+- Scoring per pitch: 7 points for the right call, up to 3 for speed (full at 0.4 s; up to 0.6 s on pitches near the edge), 10 maximum.
+- Ranks: Sandlot, Little League, High School, College, Double-A, Triple-A, The Show, Super Ump (99+).
 - Pitch framing is always on (the catcher tries to steal or lose close calls). Optional settings: zone guide, sound.
 - Features: slow-motion replay, shareable result card, daily leaderboard, streaks, unlimited practice innings, daily reminders.
 - Independent game; not affiliated with MLB. All players are fictional and the parks use no real logos or trademarks.

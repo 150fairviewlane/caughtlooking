@@ -3,25 +3,31 @@ export const PAR = 0.8;          // "par" reaction time shown to players
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// Points out of 10 for a single pitch.
+// Points out of 10 for a single pitch:
+//   7 for the right call (a wrong call or no call scores 0)
+//   up to 3 for speed: full points at FAST seconds or quicker, fading to none at SLOW.
+//   Tough pitches near the edge get extra time for full speed points (up to +EDGE_GRACE s),
+//   so a borderline pitch is never "worth less" just because the inning had few of them.
+export const FAST = 0.40, SLOW = 1.5, EDGE_GRACE = 0.20;
 export function scorePitch(pitch, call, rt) {
   if (!call) return { pts: 0, correct: false, kind: 'none' };
   const correct = call === pitch.call;
   if (!correct) return { pts: 0, correct, kind: 'miss' };
-  const speed = clamp(1 - (rt - 0.35) / 1.15, 0, 1);          // 0.35s => full, 1.5s => none
-  const diff = pitch.swing ? 0.6 : clamp(1 - (Math.abs(pitch.edgeIn) - 0.5) / 3.5, 0, 1); // within 0.5in => full
-  const pts = 6 + 2.5 * speed + 1.5 * diff;
+  const close = pitch.swing ? 0 : clamp(1 - (Math.abs(pitch.edgeIn) - 1) / 3, 0, 1); // within 1in => full, 4in+ => none
+  const full = FAST + EDGE_GRACE * close;
+  const speed = clamp((SLOW - rt) / (SLOW - full), 0, 1);
+  const pts = 7 + 3 * speed;
   return { pts, correct, kind: rt <= PAR ? 'fast' : 'slow' };
 }
 
 export const RANKS = [
-  [98, 'Super Ump'],
-  [93, 'The Show'],
-  [85, 'Triple-A'],
-  [75, 'Double-A'],
-  [62, 'College'],
-  [48, 'High School'],
-  [30, 'Little League'],
+  [99, 'Super Ump'],
+  [94, 'The Show'],
+  [88, 'Triple-A'],
+  [80, 'Double-A'],
+  [70, 'College'],
+  [55, 'High School'],
+  [35, 'Little League'],
   [0, 'Sandlot'],
 ];
 
