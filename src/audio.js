@@ -9,10 +9,11 @@ export class Sound {
     if (!AC) return;
     this.ctx = new AC();
     this.kick();
-    // iPad/iPhone can pause the sound when the app is switched away; wake it on return
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
-    });
+    // Only make sound while this tab is showing: go quiet on another tab / app / locked screen, come back on return
+    const onVis = () => (document.hidden ? this.sleep() : this.wake());
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', () => this.sleep());
+    window.addEventListener('pageshow', onVis);
     this.master = this.ctx.createGain();
     this.master.gain.value = this.muted ? 0 : 0.9;
     this.master.connect(this.ctx.destination);
@@ -22,6 +23,19 @@ export class Sound {
     this.loadSamples();
     // warm up the speech voices list (some browsers load it lazily)
     if ('speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices(); } catch { /* ignore */ } }
+  }
+
+  sleep() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+    if (this.silentEl) { try { this.silentEl.pause(); } catch { /* ignore */ } }
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.pause(); } catch { /* ignore */ } }
+  }
+
+  wake() {
+    if (document.hidden) return;
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    if (this.silentEl) { const p = this.silentEl.play(); if (p && p.catch) p.catch(() => {}); }
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.resume(); } catch { /* ignore */ } }
   }
 
   // Older iPads only start web sound once a sound is actually started inside a tap, so play one silent sample
