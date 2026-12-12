@@ -12,6 +12,26 @@ const MAX_BYTES = 400 * 1024;
 const KEEP_SECONDS = 60 * 60 * 24 * 90; // cards are kept 90 days
 const ALLOWED_ORIGINS = [/^https:\/\/(www\.)?caughtlookinggame\.com$/, /^https:\/\/[a-z0-9.-]+\.(replit\.dev|repl\.co|replit\.app)$/, /^http:\/\/localhost(:\d+)?$/];
 
+// Only titles the game itself makes, like "92/100 · The Show · Caught Looking #6", are kept;
+// anything else gets the plain default (so nobody can put their own words on a link preview).
+const TITLE_RE = /^\d{1,3}\/100 · [A-Za-z -]{2,20} · Caught Looking (#\d{1,5}|practice)$/;
+const DEFAULT_TITLE = 'My Caught Looking score';
+
+// Width and height of a JPEG (from its SOF header), or null if it can't be read.
+function jpegSize(u8) {
+  let i = 2;
+  while (i + 9 < u8.length) {
+    if (u8[i] !== 0xff) return null;
+    const m = u8[i + 1];
+    const len = (u8[i + 2] << 8) | u8[i + 3];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      return { h: (u8[i + 5] << 8) | u8[i + 6], w: (u8[i + 7] << 8) | u8[i + 8] };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function cors(origin) {
@@ -27,12 +47,25 @@ function newId() {
 
 async function upload(req, env, headers) {
   if (!headers) return new Response('Not allowed', { status: 403 });
+  // The Origin check above only stops other websites; scripts can fake it. So also cap uploads
+  // per internet connection (Cloudflare's free rate limiter, set up in wrangler.jsonc).
+  if (env.UPLOADS) {
+    const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+    const { success } = await env.UPLOADS.limit({ key: ip });
+    if (!success) return new Response('Slow down', { status: 429, headers });
+  }
+  const len = Number(req.headers.get('Content-Length') || 0);
+  if (len > MAX_BYTES) return new Response('Bad image', { status: 413, headers });
   const body = await req.arrayBuffer();
   const u8 = new Uint8Array(body);
   if (body.byteLength < 1000 || body.byteLength > MAX_BYTES || u8[0] !== 0xff || u8[1] !== 0xd8 || u8[2] !== 0xff) {
     return new Response('Bad image', { status: 400, headers });
   }
-  const title = (new URL(req.url).searchParams.get('t') || 'My Caught Looking score').slice(0, 90);
+  // the game always sends a 1200x630 preview; refuse other pictures
+  const size = jpegSize(u8);
+  if (!size || size.w !== 1200 || size.h !== 630) return new Response('Bad image', { status: 400, headers });
+  const t = new URL(req.url).searchParams.get('t') || '';
+  const title = TITLE_RE.test(t) ? t : DEFAULT_TITLE;
   const id = newId();
   await env.CARDS.put(id, body, { expirationTtl: KEEP_SECONDS, metadata: { t: title } });
   const url = `${new URL(req.url).origin}/s/${id}`;
@@ -43,7 +76,7 @@ async function page(id, env, origin) {
   const { value, metadata } = await env.CARDS.getWithMetadata(id, { type: 'stream' });
   if (!value) return Response.redirect(SITE, 302);
   value.cancel();
-  const title = esc((metadata && metadata.t) || 'My Caught Looking score');
+  const title = esc((metadata && metadata.t) || DEFAULT_TITLE);
   const img = `${origin}/i/${id}.jpg`;
   const desc = "You're the ump. Call balls and strikes on today's half-inning. Can you beat my score?";
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">

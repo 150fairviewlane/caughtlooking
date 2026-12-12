@@ -44,6 +44,22 @@ alter table public.players enable row level security;
 alter table public.scores  enable row level security;
 revoke all on public.players, public.scores from anon, authenticated;
 
+-- The visitor's internet address, used only (hashed) for the per-connection limits.
+-- Prefers the header Cloudflare sets itself (cf-connecting-ip), which a visitor can't fake;
+-- the first x-forwarded-for entry can be typed in by anyone calling the API directly.
+create or replace function public.cl_client_ip() returns text
+language plpgsql stable set search_path = public as $$
+declare h json;
+begin
+  begin
+    h := current_setting('request.headers', true)::json;
+  exception when others then return '';
+  end;
+  if h is null then return ''; end if;
+  return btrim(coalesce(nullif(h ->> 'cf-connecting-ip', ''),
+                        split_part(coalesce(h ->> 'x-forwarded-for', ''), ',', 1)));
+end $$;
+
 -- "Today" for the game is the Eastern-time date (new inning at midnight ET).
 create or replace function public.cl_today() returns date
 language sql stable set search_path = public as $$
@@ -125,10 +141,7 @@ begin
   end if;
 
   -- at most 10 results per connection per day (stops one person flooding the board)
-  begin
-    ip := split_part(coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1);
-  exception when others then ip := '';
-  end;
+  ip := public.cl_client_ip();
   if ip <> '' then
     ip_h := md5('cl-salt:' || ip);
     select count(*) into ip_count from public.scores where day = p_day and ip_hash = ip_h;
@@ -427,24 +440,20 @@ begin
   select * into cfg from public.reminder_settings where id = 1;
   if cfg.paused then return json_build_object('ok', false, 'error', 'busy'); end if;
 
-  begin
-    ip := split_part(coalesce(current_setting('request.headers', true)::json ->> 'x-forwarded-for', ''), ',', 1);
-  exception when others then ip := '';
-  end;
+  ip := public.cl_client_ip();
   ip_h := case when ip <> '' then md5('cl-salt:' || ip) end;
 
   select * into r from public.reminders where email = em;
 
-  -- already on: just remember this device (so played days get skipped) and say so
-  if r.email is not null and r.status = 'on' then
-    if p_device is not null and r.device_id is distinct from p_device and r.device_id is null then
-      update public.reminders set device_id = p_device where email = em;
-    end if;
-    if r.device_id = p_device then return json_build_object('ok', true, 'status', 'on'); end if;
+  -- This device already signed this address up: say so (only it knows its secret device id).
+  if r.email is not null and r.status = 'on' and r.device_id = p_device then
+    return json_build_object('ok', true, 'status', 'on');
   end if;
+  -- Everyone else gets the same "check your email" answer whether or not the address is
+  -- already signed up, so the form can't be used to find out who gets the reminder.
 
   -- room left? (keeps us inside Resend's free 100 emails a day)
-  if r.email is null or r.status = 'off' then
+  if r.email is null or r.status <> 'pending' then
     select count(*) into n from public.reminders
       where status = 'on' or (status = 'pending' and created_at > now() - interval '2 days');
     if n >= cfg.daily_cap then return json_build_object('ok', false, 'error', 'full'); end if;
@@ -457,13 +466,19 @@ begin
   end if;
   if r.email is not null and r.confirm_day = today
      and (r.confirm_sends >= 3 or r.confirm_at > now() - interval '2 minutes') then
-    if r.status = 'pending' then
-      return json_build_object('ok', true, 'status', 'pending');   -- one is already on its way
-    end if;
-    return json_build_object('ok', false, 'error', 'too_many');
+    return json_build_object('ok', true, 'status', 'pending');   -- one is already on its way
   end if;
   select coalesce(sum(l.n), 0) into n from public.reminder_log l where l.day = today and l.kind = 'confirm';
   if n >= cfg.confirm_cap then return json_build_object('ok', false, 'error', 'busy'); end if;
+
+  -- already getting the daily email (signed up from another device): send nothing new,
+  -- just remember this device so days played here get skipped.
+  if r.email is not null and r.status = 'on' then
+    if p_device is not null and r.device_id is null then
+      update public.reminders set device_id = p_device where email = em;
+    end if;
+    return json_build_object('ok', true, 'status', 'pending');
+  end if;
 
   insert into public.reminders (email, device_id, status, ip_hash)
   values (em, p_device, 'pending', ip_h)
@@ -604,25 +619,28 @@ do $$ begin
 exception when others then raise notice 'cron schedule skipped: %', sqlerrm;
 end $$;
 
-revoke all on function public.cl_send_emails(jsonb) from public;
-revoke all on function public.cl_email_html(text, text, text, text, text) from public;
-revoke all on function public.cl_streak(uuid, date) from public;
-revoke all on function public.cl_send_daily_reminders(boolean) from public;
-revoke all on function public.remind_subscribe(text, uuid) from public;
-revoke all on function public.remind_confirm(uuid) from public;
-revoke all on function public.remind_unsubscribe(uuid) from public;
+revoke all on function public.cl_send_emails(jsonb) from public, anon, authenticated;
+revoke all on function public.cl_email_html(text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.cl_streak(uuid, date) from public, anon, authenticated;
+revoke all on function public.cl_send_daily_reminders(boolean) from public, anon, authenticated;
+revoke all on function public.remind_subscribe(text, uuid) from public, anon, authenticated;
+revoke all on function public.remind_confirm(uuid) from public, anon, authenticated;
+revoke all on function public.remind_unsubscribe(uuid) from public, anon, authenticated;
 grant execute on function public.remind_subscribe(text, uuid) to anon, authenticated;
 grant execute on function public.remind_confirm(uuid) to anon, authenticated;
 grant execute on function public.remind_unsubscribe(uuid) to anon, authenticated;
 
 
--- Only these functions are open to the website.
-revoke all on function public.cl_today() from public;
-revoke all on function public.day_standing(uuid, date) from public;
-revoke all on function public.submit_score(uuid, date, int, int, int, real, text, boolean) from public;
-revoke all on function public.set_name(uuid, text, text) from public;
-revoke all on function public.leaderboard(date, text, uuid) from public;
-revoke all on function public.link_account(uuid) from public;
+-- Only these functions are open to the website. (Supabase lets the website run every new
+-- function unless it is taken away from anon and authenticated by name, so each one is.)
+revoke all on function public.cl_client_ip() from public, anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke all on function public.cl_today() from public, anon, authenticated;
+revoke all on function public.day_standing(uuid, date) from public, anon, authenticated;
+revoke all on function public.submit_score(uuid, date, int, int, int, real, text, boolean) from public, anon, authenticated;
+revoke all on function public.set_name(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.leaderboard(date, text, uuid) from public, anon, authenticated;
+revoke all on function public.link_account(uuid) from public, anon, authenticated;
 grant execute on function public.day_standing(uuid, date) to anon, authenticated;
 grant execute on function public.submit_score(uuid, date, int, int, int, real, text, boolean) to anon, authenticated;
 grant execute on function public.set_name(uuid, text, text) to anon, authenticated;

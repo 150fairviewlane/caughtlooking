@@ -5,5 +5,7 @@
   "main": "worker.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "kv_namespaces": [{ "binding": "CARDS" }]
+  "kv_namespaces": [{ "binding": "CARDS" }],
+  // Free rate limiter: at most 6 card uploads a minute from one internet connection.
+  "ratelimits": [{ "name": "UPLOADS", "namespace_id": "1001", "simple": { "limit": 6, "period": 60 } }]
 }
