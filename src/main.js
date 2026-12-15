@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261209f';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261209f';
-import { Sound } from './audio.js?v=20261209f';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261209f';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261209f';
-import * as board from './board.js?v=20261209f';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261215a';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261215a';
+import { Sound } from './audio.js?v=20261215a';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261215a';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261215a';
+import * as board from './board.js?v=20261215a';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -57,7 +57,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261209f');
+    const { Stage } = await import('./scene/stage.js?v=20261215a');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -71,9 +71,15 @@ async function boot() {
     syncGuide();
     syncFraming();
     $('loading').classList.add('hidden');
+    if (wantStart && !$('intro').classList.contains('hidden')) { const m = wantStart; wantStart = null; startGame(m); }
   } catch (e) {
     console.error(e);
-    $('loading').textContent = 'Could not start 3D on this device: ' + e.message;
+    stageFailed = true;
+    // Safari older than iOS 16.4 can't load the 3D library (no import maps): tell them what fixes it.
+    const oldSafari = !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
+    $('loading').textContent = oldSafari
+      ? 'This browser is too old for the 3D ballpark. Update your iPhone/iPad (Settings → General → Software Update) and try again.'
+      : 'Could not start 3D on this device: ' + e.message;
   }
 }
 
@@ -764,8 +770,18 @@ $('btn-replay').addEventListener('click', async () => {
   b.disabled = false; b.classList.remove('playing');
   S.replaying = false;
 });
-$('btn-play').addEventListener('click', () => { if (stage) startGame('daily'); });
-$('btn-practice').addEventListener('click', () => { if (stage) startGame('practice'); });
+// If the 3D park isn't ready yet, say so (a silent button looks broken) and start as soon as it is.
+let stageFailed = false;
+let wantStart = null;
+function tryStart(mode) {
+  if (stage) { startGame(mode); return; }
+  if (stageFailed) { toast($('loading').textContent, 5000); return; }
+  wantStart = mode;
+  toast('Building the ballpark… one sec');
+  $('loading').textContent = 'Building the ballpark… your inning starts as soon as it’s ready.';
+}
+$('btn-play').addEventListener('click', () => tryStart('daily'));
+$('btn-practice').addEventListener('click', () => tryStart('practice'));
 $('btn-again').addEventListener('click', () => {
   if (stage) { startGame('practice'); return; }
   toast('Building the ballpark…');

@@ -21,7 +21,7 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Caught Looking", "url": "https://caughtlookinggame.com/"}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Caught Looking", "url": "https://caughtlookinggame.com/", "description": "A free daily baseball umpire game. You're behind the plate for one half-inning a day: call every pitch a ball or a strike, scored on accuracy and speed. Same pitches for everyone; a new inning every day at midnight Eastern.", "applicationCategory": "GameApplication", "genre": ["Sports", "Baseball", "Daily puzzle"], "gamePlatform": "Web browser", "operatingSystem": "Any (web browser)", "playMode": "SinglePlayer", "isAccessibleForFree": true, "inLanguage": "en", "image": "https://caughtlookinggame.com/assets/og-image.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
   <link rel="sitemap" type="application/xml" href="sitemap.xml" />
-  <link rel="stylesheet" href="styles.css?v=20261209f" />
+  <link rel="stylesheet" href="styles.css?v=20261215a" />
   <script type="importmap">
     {
       "imports": {
@@ -96,17 +96,17 @@
       </div>
       <p class="daily-line">New inning every day at <b>midnight ET</b>. Same pitches for everyone.</p>
       <div id="intro-streak" class="streak-chip"></div>
+      <div id="intro-matchup" class="intro-matchup"></div>
+      <button id="btn-play" class="primary">PLAY BALL</button>
+      <button id="btn-practice" class="link">Warm up with a practice inning</button>
+      <button id="btn-board-intro" class="link board-link hidden">🏆 See today’s leaderboard</button>
+      <p id="loading" class="loading">Building the ballpark…</p>
       <ol class="how">
         <li><b>Every pitch is taken.</b> No swings, so it all comes down to you.</li>
         <li>Tap <b>Ball</b> or <b>Strike</b> the moment it hits the mitt. Faster is worth more.</li>
         <li>Three strikeouts end the inning. Same pitches for everyone - new pitch selection every day!</li>
       </ol>
-      <div id="intro-matchup" class="intro-matchup"></div>
-      <button id="btn-play" class="primary">PLAY BALL</button>
-      <button id="btn-practice" class="link">Warm up with a practice inning</button>
-      <button id="btn-board-intro" class="link board-link hidden">🏆 See today’s leaderboard</button>
       <button id="btn-settings-intro" class="settings-link">⚙️ Settings &amp; how to play</button>
-      <p id="loading" class="loading">Building the ballpark…</p>
       <nav class="intro-links" aria-label="About the game"><a href="how-to-play.html">How to play</a> · <a href="faq.html">FAQ</a> · <a href="about.html">About</a> · <a href="privacy.html">Privacy</a></nav>
     </div>
   </section>
@@ -249,6 +249,6 @@
   </form>
 
   <div id="toast" class="toast hidden"></div>
-  <script type="module" src="src/main.js?v=20261209f"></script>
+  <script type="module" src="src/main.js?v=20261215a"></script>
 </body>
 </html>
