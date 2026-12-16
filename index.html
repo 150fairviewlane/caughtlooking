@@ -21,21 +21,22 @@
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "Caught Looking", "url": "https://caughtlookinggame.com/"}</script>
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": ["VideoGame", "WebApplication"], "name": "Caught Looking", "url": "https://caughtlookinggame.com/", "description": "A free daily baseball umpire game. You're behind the plate for one half-inning a day: call every pitch a ball or a strike, scored on accuracy and speed. Same pitches for everyone; a new inning every day at midnight Eastern.", "applicationCategory": "GameApplication", "genre": ["Sports", "Baseball", "Daily puzzle"], "gamePlatform": "Web browser", "operatingSystem": "Any (web browser)", "playMode": "SinglePlayer", "isAccessibleForFree": true, "inLanguage": "en", "image": "https://caughtlookinggame.com/assets/og-image.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
   <link rel="sitemap" type="application/xml" href="sitemap.xml" />
-  <link rel="stylesheet" href="styles.css?v=20261216a" />
+  <link rel="stylesheet" href="styles.css?v=20261216b" />
   <script>
     // Runs even when the game code can't: notes any startup errors (shown if the game fails to start),
     // and on older iPhones/iPads (before iOS 16.4, no "import maps") loads a small helper so the 3D park can still load.
+    // three.js and the helper are served from our own site (vendor/), because some browsers (e.g. DuckDuckGo) block CDN scripts.
     window.CL_ERRS = [];
     window.addEventListener('error', function (e) { if (e && e.message) window.CL_ERRS.push(e.message + (e.filename ? ' (' + e.filename.split('/').pop().split('?')[0] + ':' + e.lineno + ')' : '')); });
     window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; window.CL_ERRS.push(String((r && r.message) || r)); });
     window.CL_NEEDS_SHIM = !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
-    if (window.CL_NEEDS_SHIM) { var shim = document.createElement('script'); shim.async = true; shim.src = 'https://cdn.jsdelivr.net/npm/es-module-shims@1.10.1/dist/es-module-shims.js'; document.head.appendChild(shim); }
+    if (window.CL_NEEDS_SHIM) { var shim = document.createElement('script'); shim.async = true; shim.src = 'vendor/es-module-shims/es-module-shims.js'; document.head.appendChild(shim); }
   </script>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "./vendor/three/build/three.module.min.js",
+        "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
   </script>
@@ -259,7 +260,7 @@
 
   <div id="toast" class="toast hidden"></div>
   <script>
-    // Safety net: if the game code never started (very old browser, blocked script), the start buttons say why
+    // Safety net: if the game code never started (a blocked or failed script), the start buttons say why
     // instead of doing nothing. Plain old JavaScript on purpose, so it runs on any phone.
     (function () {
       function el(id) { return document.getElementById(id); }
@@ -268,7 +269,7 @@
         var m = navigator.userAgent.match(/OS (\d+)_(\d+)/);
         var ios = m ? ' (iOS ' + m[1] + '.' + m[2] + ')' : '';
         var errs = window.CL_ERRS.length ? ' Error: ' + window.CL_ERRS[0] : '';
-        el('loading').textContent = 'The game couldn’t start in this browser' + ios + '. Updating your phone (Settings → General → Software Update) usually fixes it.' + errs;
+        el('loading').textContent = 'The game couldn’t start in this browser' + ios + '. Try reloading the page.' + errs;
         el('loading').classList.remove('hidden');
         el('loading').style.color = '#e5432f';
       }
@@ -276,6 +277,6 @@
       setTimeout(why, 10000);
     })();
   </script>
-  <script type="module" noshim src="src/main.js?v=20261216a"></script>
+  <script type="module" noshim src="src/main.js?v=20261216b"></script>
 </body>
 </html>

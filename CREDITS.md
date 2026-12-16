@@ -15,3 +15,7 @@ Everything else (stadium, crowd, caps, helmets, mitts, bats, scoreboards) is bui
 
 The ballpark is laid out after a real Atlanta ballpark (wall angles and heights, seating decks and structures). It uses
 no team, sponsor or venue names, logos or other trademarks.
+
+## Bundled libraries (served from vendor/)
+- three.js 0.170.0 (MIT) — vendor/three/ (core + the few addons the game uses)
+- es-module-shims 1.10.1 (MIT) — vendor/es-module-shims/, only loaded on iOS before 16.4

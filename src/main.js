@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261216a';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261216a';
-import { Sound } from './audio.js?v=20261216a';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261216a';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261216a';
-import * as board from './board.js?v=20261216a';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261216b';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261216b';
+import { Sound } from './audio.js?v=20261216b';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261216b';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261216b';
+import * as board from './board.js?v=20261216b';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -65,8 +65,21 @@ async function boot() {
   // already played today: go straight to the result and the countdown to the next inning
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
+  loadStage();
+}
+
+// Build the 3D park. If it fails (a flaky connection, or a browser that blocks a file), try once more on its
+// own; after that, tapping Play tries again.
+let stageLoading = false;
+async function loadStage(attempt = 1) {
+  if (stage || stageLoading) return;
+  stageLoading = true;
+  stageFailed = false;
+  $('loading').classList.remove('hidden');
+  $('loading').style.color = '';
+  $('loading').textContent = 'Building the ballpark…';
   try {
-    const { Stage } = await loadModule('./scene/stage.js?v=20261216a');
+    const { Stage } = await loadModule('./scene/stage.js?v=20261216b');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -79,15 +92,19 @@ async function boot() {
     requestAnimationFrame(loop);
     syncGuide();
     syncFraming();
+    stageLoading = false;
     $('loading').classList.add('hidden');
     if (wantStart && !$('intro').classList.contains('hidden')) { const m = wantStart; wantStart = null; startGame(m); }
   } catch (e) {
     console.error(e);
+    stageLoading = false;
+    if (attempt < 2) { setTimeout(() => loadStage(attempt + 1), 1500); return; }
     stageFailed = true;
+    wantStart = null;
     // Say what went wrong (and the iOS version) so a screenshot tells us why.
     const m = navigator.userAgent.match(/OS (\d+)_(\d+)/);
-    const ios = m ? ` (iOS ${m[1]}.${m[2]})` : '';
-    $('loading').textContent = `Couldn’t build the 3D ballpark on this device${ios}: ${e.message}. Updating your phone (Settings → General → Software Update) usually fixes it.`;
+    const ios = m ? `iOS ${m[1]}.${m[2]}, ` : '';
+    $('loading').textContent = `Couldn’t load the 3D ballpark (${ios}${e.message}). Tap PLAY BALL to try again.`;
   }
 }
 
@@ -783,8 +800,8 @@ let stageFailed = false;
 let wantStart = null;
 function tryStart(mode) {
   if (stage) { startGame(mode); return; }
-  if (stageFailed) { toast($('loading').textContent, 5000); return; }
   wantStart = mode;
+  if (stageFailed) loadStage();
   toast('Building the ballpark… one sec');
   $('loading').textContent = 'Building the ballpark… your inning starts as soon as it’s ready.';
 }
