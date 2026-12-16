@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   fieldLayoutTexture, FIELD_RECT, stoneTexture, glowTexture, windowTextures,
-} from './textures.js?v=20261215a';
+} from './textures.js?v=20261216a';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;

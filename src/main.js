@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261215a';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261215a';
-import { Sound } from './audio.js?v=20261215a';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261215a';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261215a';
-import * as board from './board.js?v=20261215a';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261216a';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261216a';
+import { Sound } from './audio.js?v=20261216a';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261216a';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261216a';
+import * as board from './board.js?v=20261216a';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -37,6 +37,15 @@ function unzoom() {
 if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(unzoom, 400));
 window.addEventListener('pageshow', unzoom);
 
+// Older iPhones/iPads (before iOS 16.4) can't use the import map that finds the 3D library, so index.html
+// loads es-module-shims for them; go through it there (waiting up to 15s for it to arrive).
+async function loadModule(path) {
+  if (!window.CL_NEEDS_SHIM) return import(path);
+  for (let i = 0; i < 150 && !window.importShim; i++) await new Promise((r) => setTimeout(r, 100));
+  if (!window.importShim) throw new Error('helper for older iOS did not load');
+  return window.importShim(new URL(path, import.meta.url).href);
+}
+
 async function boot() {
   const daily = generateInning(today);
   $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -57,7 +66,7 @@ async function boot() {
   if (done && done.finished && done.results) { S.mode = 'daily'; showResults(done.results); }
 
   try {
-    const { Stage } = await import('./scene/stage.js?v=20261215a');
+    const { Stage } = await loadModule('./scene/stage.js?v=20261216a');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -75,11 +84,10 @@ async function boot() {
   } catch (e) {
     console.error(e);
     stageFailed = true;
-    // Safari older than iOS 16.4 can't load the 3D library (no import maps): tell them what fixes it.
-    const oldSafari = !(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
-    $('loading').textContent = oldSafari
-      ? 'This browser is too old for the 3D ballpark. Update your iPhone/iPad (Settings → General → Software Update) and try again.'
-      : 'Could not start 3D on this device: ' + e.message;
+    // Say what went wrong (and the iOS version) so a screenshot tells us why.
+    const m = navigator.userAgent.match(/OS (\d+)_(\d+)/);
+    const ios = m ? ` (iOS ${m[1]}.${m[2]})` : '';
+    $('loading').textContent = `Couldn’t build the 3D ballpark on this device${ios}: ${e.message}. Updating your phone (Settings → General → Software Update) usually fixes it.`;
   }
 }
 
@@ -835,3 +843,4 @@ window.addEventListener('keydown', (e) => {
 window.__rhu = { S, makeCall, startGame, finish, get stage() { return stage; } };
 
 boot();
+window.CL_READY = true; // the start buttons are wired up (index.html's safety net stands down)
