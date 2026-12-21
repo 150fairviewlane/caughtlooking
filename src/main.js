@@ -22,8 +22,18 @@ const S = {
 };
 
 // ---------- boot ----------
-if (/Twitter|FBAN|FBAV|Instagram|LinkedInApp/i.test(navigator.userAgent)) {
+const inAppQuery = new URLSearchParams(window.location.search);
+const inAppReferrer = document.referrer;
+if (
+  /Twitter|TwitterAndroid|FBAN|FBAV|Instagram|LinkedInApp/i.test(navigator.userAgent) ||
+  ['x', 'fb', 'ig', 'social'].includes((inAppQuery.get('from') || '').toLowerCase()) ||
+  /t\.co|x\.com|twitter\.com/i.test(inAppReferrer) ||
+  inAppQuery.get('inapp') === '1'
+) {
   document.documentElement.classList.add('inapp');
+}
+if (inAppQuery.get('debug') === 'ua') {
+  toast(`UA: ${navigator.userAgent} | Referrer: ${inAppReferrer || '(none)'}`, 30000);
 }
 // iPad Safari ignores user-scalable=no, so a pinch or double-tap could zoom the whole game and leave it stuck.
 // Block those gestures, and if the page ever loads or ends up zoomed, snap it back to normal size.

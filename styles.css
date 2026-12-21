@@ -55,7 +55,7 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .matchup em { font-style: normal; color: var(--muted); font-weight: 600; }
 
 /* ---------- Call buttons ---------- */
-.controls { position: fixed; left: 0; right: 0; bottom: calc(14px + var(--safe-b) + var(--inapp-b)); display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 14px; }
+.controls { position: fixed; left: 0; right: 0; bottom: calc(14px + var(--safe-b)); display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 14px; }
 .call-btn { position: relative; flex: 1; max-width: 230px; height: 84px; border-radius: 20px; font-family: var(--display); font-size: 26px; letter-spacing: .03em; color: var(--ink); transition: transform .08s, opacity .2s, box-shadow .2s; }
 .call-btn.ball { background: var(--paper); box-shadow: 0 6px 0 #b9ae95, 0 10px 24px rgba(0,0,0,.35); }
 .call-btn.strike { background: var(--orange); color: var(--ink); box-shadow: 0 6px 0 #a87800, 0 10px 24px rgba(0,0,0,.35); }
@@ -67,11 +67,33 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 @keyframes armed { 50% { filter: brightness(1.08); } }
 .pitch-no { min-width: 44px; text-align: center; color: var(--paper); font-weight: 800; font-size: 12px; line-height: 1.2; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
 .pitch-no b { display: block; font-family: var(--display); font-size: 20px; }
-.next-btn { position: fixed; left: 50%; bottom: calc(14px + var(--safe-b) + var(--inapp-b)); transform: translateX(-50%); width: min(480px, calc(100% - 28px)); height: 84px; border-radius: 20px; background: var(--orange); color: var(--ink); font-family: var(--display); font-size: 28px; letter-spacing: .03em; box-shadow: 0 6px 0 #a87800, 0 10px 28px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; gap: 12px; animation: nudge 1.4s ease-in-out infinite; z-index: 4; }
+.next-btn { position: fixed; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%); width: min(480px, calc(100% - 28px)); height: 84px; border-radius: 20px; background: var(--orange); color: var(--ink); font-family: var(--display); font-size: 28px; letter-spacing: .03em; box-shadow: 0 6px 0 #a87800, 0 10px 28px rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; gap: 12px; animation: nudge 1.4s ease-in-out infinite; z-index: 4; }
 .next-btn small { font-family: var(--body); font-size: 13px; font-weight: 700; opacity: .7; }
 .next-btn:active { transform: translate(-50%, 4px); box-shadow: 0 2px 0 #a87800; }
 @keyframes nudge { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.035); } }
 @media (prefers-reduced-motion: reduce) { .next-btn { animation: none; } }
+html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
+
+@media (min-width: 700px) {
+  html.inapp .controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr) minmax(0, 1fr);
+    justify-content: space-between;
+    gap: 0;
+    bottom: calc(14px + var(--safe-b));
+  }
+  html.inapp .controls .call-btn { width: 100%; }
+  html.inapp .controls .call-btn.ball { justify-self: start; }
+  html.inapp .controls .pitch-no { justify-self: center; }
+  html.inapp .controls .call-btn.strike { justify-self: end; }
+}
+@media (max-width: 699px) {
+  html.inapp .controls {
+    justify-content: center;
+    gap: 12px;
+    bottom: calc(14px + var(--safe-b) + 80px);
+  }
+}
 
 /* ---------- Feedback card ---------- */
 .feedback { position: fixed; left: 50%; top: calc(10px + var(--safe-t)); z-index: 3; transform: translateX(-50%); width: min(440px, calc(100% - 24px)); background: var(--paper); border-radius: 18px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.4); animation: rise .28s cubic-bezier(.2,.9,.3,1.2); }
@@ -177,11 +199,15 @@ canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 .share-hint { font-size: 12px !important; color: var(--muted) !important; margin: 12px 0 0; }
 
 /* ---- slow-motion replay ---- */
-.replay-btn { position: fixed; left: 50%; bottom: calc(112px + var(--safe-b) + var(--inapp-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(16,24,28,.88); color: var(--paper); font-weight: 900; font-size: 14px; letter-spacing: .06em; padding: 12px 20px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.35); z-index: 4; min-height: 44px; }
+.replay-btn { position: fixed; left: 50%; bottom: calc(112px + var(--safe-b)); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(16,24,28,.88); color: var(--paper); font-weight: 900; font-size: 14px; letter-spacing: .06em; padding: 12px 20px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.35); z-index: 4; min-height: 44px; }
 .replay-btn:disabled { opacity: .6; }
 .replay-btn.playing span::after { content: ' ·  playing'; color: var(--orange); }
 @media (min-width: 900px) {
-  .replay-btn { bottom: calc(34px + var(--safe-b) + var(--inapp-b)); left: calc(50% + 254px); transform: none; }
+  .replay-btn { bottom: calc(34px + var(--safe-b)); left: calc(50% + 254px); transform: none; }
+}
+html.inapp .replay-btn { bottom: calc(194px + var(--safe-b)); }
+@media (min-width: 900px) {
+  html.inapp .replay-btn { bottom: calc(116px + var(--safe-b)); }
 }
 
 /* ---- leaderboard: percentile line, name claim, board sheet ---- */
