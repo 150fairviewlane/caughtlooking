@@ -88,7 +88,7 @@ html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
   html.inapp .controls .call-btn.strike { justify-self: end; }
 }
 @media (max-width: 699px) {
-  html.inapp { --inapp-lift: 56px; }
+  html.inapp { --inapp-lift: 30px; }
   html.inapp .controls {
     justify-content: center;
     gap: 12px;
