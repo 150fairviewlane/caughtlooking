@@ -40,3 +40,21 @@ Open **caughtlookinggame.com/stats.html** (it isn't linked from the game and ask
 - Pitches with fewer than 30 calls get a "small sample" tag: the percentage can swing a lot.
 - Ten wrong passwords in an hour lock that connection out for an hour.
 - Practice innings are never saved, so they never count.
+
+# Pitch videos
+
+Every row on the stats page also has **Make video**. It opens `clip.html` in a new tab, which rebuilds that pitch
+in the 3D park and records a 10-15 second MP4 (1080x1350, the 4:5 shape X shows big in the feed):
+
+1. the pitch at full speed,
+2. a 2-second "BALL OR STRIKE?" pause so viewers make their own call,
+3. the slow-motion replay with the zone,
+4. the answer, plus "75% of 1,722 fans called it a BALL" and the site address.
+
+Tap **Make video** on that page and keep the tab open until it finishes (about a minute on an iPad Pro).
+Then **Share / Save** (iPad) or **Download** (Mac), and **Copy text** for a suggested post.
+
+- It's silent: X autoplays videos muted, so the words on screen carry it.
+- It needs Safari on iPadOS 16.4+ or a current Chrome/Safari on the Mac. Older browsers record live instead,
+  which can stutter; if a clip looks choppy, make it on the MacBook.
+- The clip page only needs the day and pitch number, so it never asks for the stats password.

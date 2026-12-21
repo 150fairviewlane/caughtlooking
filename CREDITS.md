@@ -19,3 +19,4 @@ no team, sponsor or venue names, logos or other trademarks.
 ## Bundled libraries (served from vendor/)
 - three.js 0.170.0 (MIT) — vendor/three/ (core + the few addons the game uses)
 - es-module-shims 1.10.1 (MIT) — vendor/es-module-shims/, only loaded on iOS before 16.4
+- mp4-muxer 5.2.2 (MIT) — vendor/mp4-muxer/ (packs the pitch videos into MP4 files)

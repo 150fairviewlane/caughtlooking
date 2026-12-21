@@ -90,7 +90,10 @@ function rowHtml(r, idx, showDate) {
       </div>
       <div class="nums"><b class="wr">${r.wrongPct}% wrong</b> · ${r.rightPct}% right · of ${r.calls.toLocaleString('en-US')} calls${r.none ? ` · ${r.none} no call` : ''}</div>
     </div>
-    <button class="make" data-idx="${idx}">Make graphic</button>
+    <div class="acts">
+      <button class="make" data-idx="${idx}">Make graphic</button>
+      <a class="make vid" href="clip.html?day=${r.day}&amp;pitch=${r.i + 1}&amp;calls=${r.calls}&amp;wrong=${r.wrong}" target="_blank" rel="noopener">Make video</a>
+    </div>
   </article>`;
 }
 
@@ -157,7 +160,7 @@ function init() {
   document.querySelectorAll('input[name=view]').forEach((el) => el.addEventListener('change', () => { syncView(); if ($('secret').value) load(); }));
   syncView();
   $('form').addEventListener('submit', (e) => { e.preventDefault(); load(); });
-  $('list').addEventListener('click', (e) => { const btn = e.target.closest('.make'); if (btn) makeGraphic(Number(btn.dataset.idx)); });
+  $('list').addEventListener('click', (e) => { const btn = e.target.closest('.make[data-idx]'); if (btn) makeGraphic(Number(btn.dataset.idx)); });
   $('close').addEventListener('click', () => { $('modal').hidden = true; });
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('post').value); $('copy').textContent = 'Copied'; } catch { $('post').select(); }
