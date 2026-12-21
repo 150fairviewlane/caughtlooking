@@ -9,6 +9,8 @@ const SITE = 'CaughtLookingGame.com';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const KEY_LS = 'cl:stats-key';
+const SHOW_LS = 'cl:stats-show-fans';
+const showFans = () => $('showfans').checked;
 
 const ERRORS = {
   bad: 'Wrong password.',
@@ -67,7 +69,12 @@ function buildRows(data) {
 }
 
 function postText(r) {
+  if (!r.showStats) return `Ball or strike? \u{1F440}\n\nThink you'd get it right? Play today's inning \u{1F447}\ncaughtlookinggame.com`;
   return `${r.wrongPct}% of ${r.calls.toLocaleString('en-US')} fans called this a ${callWord(otherCall(r.pitch.call)).toLowerCase()}. It was a ${callWord(r.pitch.call).toLowerCase()}.\n\nThink you'd get it right? \u{1F447}\ncaughtlookinggame.com`;
+}
+
+function clipHref(r) {
+  return `clip.html?day=${r.day}&pitch=${r.i + 1}` + (showFans() ? `&calls=${r.calls}&wrong=${r.wrong}` : '');
 }
 
 function rowHtml(r, idx, showDate) {
@@ -92,7 +99,7 @@ function rowHtml(r, idx, showDate) {
     </div>
     <div class="acts">
       <button class="make" data-idx="${idx}">Make graphic</button>
-      <a class="make vid" href="clip.html?day=${r.day}&amp;pitch=${r.i + 1}&amp;calls=${r.calls}&amp;wrong=${r.wrong}" target="_blank" rel="noopener">Make video</a>
+      <a class="make vid" data-idx="${idx}" href="${clipHref(r)}" target="_blank" rel="noopener">Make video</a>
     </div>
   </article>`;
 }
@@ -132,8 +139,9 @@ async function load() {
 }
 
 async function makeGraphic(idx) {
-  const r = shown[idx];
-  if (!r) return;
+  const base = shown[idx];
+  if (!base) return;
+  const r = { ...base, showStats: showFans() };
   $('modal').hidden = false;
   $('preview').removeAttribute('src');
   $('post').value = postText(r);
@@ -143,7 +151,7 @@ async function makeGraphic(idx) {
   const url = URL.createObjectURL(blob);
   $('preview').src = url;
   $('download').href = url; $('download').download = file.name;
-  $('modal-msg').textContent = r.calls < 30 ? 'Heads up: fewer than 30 calls on this pitch, so the percentage can swing a lot.' : '';
+  $('modal-msg').textContent = r.showStats && r.calls < 30 ? 'Heads up: fewer than 30 calls on this pitch, so the percentage can swing a lot.' : '';
   $('share').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
   $('share').onclick = async () => {
     try { await navigator.share({ files: [file], text: $('post').value }); } catch { /* cancelled */ }
@@ -160,7 +168,17 @@ function init() {
   document.querySelectorAll('input[name=view]').forEach((el) => el.addEventListener('change', () => { syncView(); if ($('secret').value) load(); }));
   syncView();
   $('form').addEventListener('submit', (e) => { e.preventDefault(); load(); });
-  $('list').addEventListener('click', (e) => { const btn = e.target.closest('.make[data-idx]'); if (btn) makeGraphic(Number(btn.dataset.idx)); });
+  $('list').addEventListener('click', (e) => {
+    const vid = e.target.closest('a.vid');
+    if (vid) { const r = shown[Number(vid.dataset.idx)]; if (r) vid.href = clipHref(r); return; }
+    const btn = e.target.closest('button.make[data-idx]');
+    if (btn) makeGraphic(Number(btn.dataset.idx));
+  });
+  try { $('showfans').checked = localStorage.getItem(SHOW_LS) === '1'; } catch { /* */ }
+  $('showfans').addEventListener('change', () => {
+    try { localStorage.setItem(SHOW_LS, showFans() ? '1' : '0'); } catch { /* */ }
+    document.querySelectorAll('a.vid').forEach((a) => { const r = shown[Number(a.dataset.idx)]; if (r) a.href = clipHref(r); });
+  });
   $('close').addEventListener('click', () => { $('modal').hidden = true; });
   $('copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('post').value); $('copy').textContent = 'Copied'; } catch { $('post').select(); }

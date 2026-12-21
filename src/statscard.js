@@ -130,16 +130,23 @@ export async function drawStatGraphic(row) {
   g.fillStyle = C.gold; g.font = `800 32px ${BODY}`;
   g.fillText(`INNING #${row.inningNo}  ·  ${row.dateText}`.toUpperCase(), W / 2, 312);
 
-  // left: the fans' verdict
+  // left: the fans' verdict, or just the question when fan stats are off
   const lx = 330;
-  const wrongCall = callWord(otherCall(pitch.call));
-  g.fillStyle = C.cream; g.font = `200px ${DISPLAY}`;
-  g.fillText(`${row.wrongPct}%`, lx, 560);
-  g.fillStyle = 'rgba(246,239,223,0.85)';
-  fitText(g, `of ${row.calls.toLocaleString('en-US')} fans called it a`, `700 $px ${BODY}`, 40, 520);
-  g.fillText(`of ${row.calls.toLocaleString('en-US')} fans called it a`, lx, 630);
-  g.fillStyle = C.red; g.font = `128px ${DISPLAY}`;
-  g.fillText(wrongCall, lx, 772);
+  if (row.showStats === false) {
+    g.fillStyle = C.cream; g.font = `128px ${DISPLAY}`; g.fillText('BALL', lx, 540);
+    g.fillStyle = C.gold; g.font = `64px ${DISPLAY}`; g.fillText('OR', lx, 625);
+    g.fillStyle = C.yellow; g.font = `118px ${DISPLAY}`;
+    fitText(g, 'STRIKE?', `$px ${DISPLAY}`, 118, 540); g.fillText('STRIKE?', lx, 760);
+  } else {
+    const wrongCall = callWord(otherCall(pitch.call));
+    g.fillStyle = C.cream; g.font = `200px ${DISPLAY}`;
+    g.fillText(`${row.wrongPct}%`, lx, 560);
+    g.fillStyle = 'rgba(246,239,223,0.85)';
+    fitText(g, `of ${row.calls.toLocaleString('en-US')} fans called it a`, `700 $px ${BODY}`, 40, 520);
+    g.fillText(`of ${row.calls.toLocaleString('en-US')} fans called it a`, lx, 630);
+    g.fillStyle = C.red; g.font = `128px ${DISPLAY}`;
+    g.fillText(wrongCall, lx, 772);
+  }
 
   // right: where it really was
   drawZone(g, pitch, batter, 640, 380, 380, 430);

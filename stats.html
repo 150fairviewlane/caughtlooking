@@ -102,6 +102,7 @@
       <div class="checks full">
         <label><input id="guide" type="checkbox" /> Include players using the zone guide</label>
         <label><input id="remember" type="checkbox" /> Remember password on this device</label>
+        <label><input id="showfans" type="checkbox" /> Show fan stats on graphics &amp; videos</label>
       </div>
       <button id="go" class="full" type="submit">Show stats</button>
       <button id="forget" class="linkish full" type="button">Forget password on this device</button>
@@ -113,7 +114,9 @@
 
     <p class="note">Only daily-inning results count. Everything here is totals: no names, no single player's answers.
       Players with the zone guide switched on are left out unless you tick the box, since the guide shows them the zone.
-      "Wrong %" is out of the players who made a call; no-calls (time ran out) are shown separately.</p>
+      "Wrong %" is out of the players who made a call; no-calls (time ran out) are shown separately.
+      With "Show fan stats" off, graphics and videos leave out the percentage and player count and just ask "Ball or strike?"
+      Turn it on once a pitch has plenty of calls (30+).</p>
   </main>
 
   <div id="modal" hidden>

@@ -58,3 +58,9 @@ Then **Share / Save** (iPad) or **Download** (Mac), and **Copy text** for a sugg
 - It needs Safari on iPadOS 16.4+ or a current Chrome/Safari on the Mac. Older browsers record live instead,
   which can stutter; if a clip looks choppy, make it on the MacBook.
 - The clip page only needs the day and pitch number, so it never asks for the stats password.
+
+## Fan stats on or off
+The **Show fan stats on graphics & videos** box (off by default, remembered on your device) decides whether
+posts include "75% of 1,722 fans". With it off, the graphic asks "BALL OR STRIKE?" and the video ends on the
+answer and the site, with no percentage or player count. Turn it on once a pitch has 30+ calls: small numbers
+show how new the game is, and a percentage from a handful of players can swing a lot.

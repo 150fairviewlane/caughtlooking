@@ -95,7 +95,9 @@ function drawOverlay(g, s, ph, k, info) {
     // stats panel
     const b = ease((k - 0.18) * 4);
     if (b > 0) {
-      const ph2 = 330, py = H - 40 - ph2 + (1 - b) * 120;
+      const hasStats = info.wrongPct != null;
+      const ph2 = hasStats ? 330 : 250, py = H - 40 - ph2 + (1 - b) * 120;
+      const off = hasStats ? 0 : -80; // footer lines move up when there's no stats line
       g.globalAlpha = b;
       g.fillStyle = 'rgba(42,19,7,0.93)'; rr(g, 40, py, W - 80, ph2, 34); g.fill();
       g.lineWidth = 6; g.strokeStyle = C.yellow; rr(g, 40, py, W - 80, ph2, 34); g.stroke();
@@ -125,12 +127,12 @@ function drawOverlay(g, s, ph, k, info) {
         g.fillText(info.detail, W / 2, py + 188);
       } else {
         g.fillStyle = C.cream; g.font = `600 38px ${BODY}`;
-        g.fillText(info.detail, W / 2, py + 120);
+        g.fillText(info.detail, W / 2, py + 82);
       }
       g.fillStyle = 'rgba(246,239,223,0.8)'; g.font = `600 32px ${BODY}`;
-      g.fillText('Think you\u2019d get it right?', W / 2, py + 250);
+      g.fillText('Think you\u2019d get it right?', W / 2, py + 250 + off);
       g.fillStyle = C.yellow; g.font = `46px ${DISPLAY}`;
-      g.fillText('CaughtLookingGame.com', W / 2, py + 302);
+      g.fillText('CaughtLookingGame.com', W / 2, py + 302 + off);
       g.globalAlpha = 1;
     }
   }
