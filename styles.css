@@ -91,7 +91,7 @@ html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
   html.inapp .controls {
     justify-content: center;
     gap: 12px;
-    bottom: calc(14px + var(--safe-b) + 80px);
+    bottom: calc(14px + var(--safe-b) + 56px);
   }
 }
 
