@@ -22,6 +22,9 @@ const S = {
 };
 
 // ---------- boot ----------
+if (/Twitter|FBAN|FBAV|Instagram|LinkedInApp/i.test(navigator.userAgent)) {
+  document.documentElement.classList.add('inapp');
+}
 // iPad Safari ignores user-scalable=no, so a pinch or double-tap could zoom the whole game and leave it stuck.
 // Block those gestures, and if the page ever loads or ends up zoomed, snap it back to normal size.
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
