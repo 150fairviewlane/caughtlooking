@@ -88,11 +88,13 @@ html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
   html.inapp .controls .call-btn.strike { justify-self: end; }
 }
 @media (max-width: 699px) {
+  html.inapp { --inapp-lift: 56px; }
   html.inapp .controls {
     justify-content: center;
     gap: 12px;
-    bottom: calc(14px + var(--safe-b) + 56px);
+    bottom: calc(14px + var(--safe-b) + var(--inapp-lift));
   }
+  html.inapp .next-btn { bottom: calc(14px + var(--safe-b) + var(--inapp-lift)); }
 }
 
 /* ---------- Feedback card ---------- */
@@ -208,6 +210,9 @@ html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
 html.inapp .replay-btn { bottom: calc(194px + var(--safe-b)); }
 @media (min-width: 900px) {
   html.inapp .replay-btn { bottom: calc(116px + var(--safe-b)); }
+}
+@media (max-width: 699px) {
+  html.inapp .replay-btn { bottom: calc(112px + var(--safe-b) + var(--inapp-lift)); }
 }
 
 /* ---- leaderboard: percentile line, name claim, board sheet ---- */
