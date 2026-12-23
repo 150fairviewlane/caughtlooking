@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   stoneTexture, glowTexture, windowTextures, seatTexture, stepsTexture, ribbonTexture, concourseTexture, deckTexture,
-} from './textures.js?v=20261223b';
+} from './textures.js?v=20261223c';
 
-import { addCrowd, crowdTime, crowdCheer } from './crowd.js?v=20261223b';
-import { groundMaterial } from './ground.js?v=20261223b';
+import { addCrowd, crowdTime, crowdCheer } from './crowd.js?v=20261223c';
+import { groundMaterial } from './ground.js?v=20261223c';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;

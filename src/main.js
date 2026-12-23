@@ -1,10 +1,10 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261223b';
-import { parkForDay, PARK_LABELS } from './parkday.js?v=20261223b';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261223b';
-import { Sound } from './audio.js?v=20261223b';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261223b';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261223b';
-import * as board from './board.js?v=20261223b';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261223c';
+import { parkForDay, PARK_LABELS } from './parkday.js?v=20261223c';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261223c';
+import { Sound } from './audio.js?v=20261223c';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261223c';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261223c';
+import * as board from './board.js?v=20261223c';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -94,7 +94,7 @@ async function loadStage(attempt = 1) {
   $('loading').style.color = '';
   $('loading').textContent = 'Building the ballpark…';
   try {
-    const { Stage } = await loadModule('./scene/stage.js?v=20261223b');
+    const { Stage } = await loadModule('./scene/stage.js?v=20261223c');
     stage = new Stage($('view'), { park: todaysPark });
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -295,11 +295,11 @@ function makeCall(call) {
   stage.showReplay(p, call ? r.correct : null);
   showFeedback(p, call, rt, r);
   S.idx++;
-  if (call === 'S') stage.callStrike(replayState(S.inning, S.idx - 1).strikes === 2);
   const st = renderCount();
   const prev = replayState(S.inning, S.idx - 1);
   const ended = st.outs > prev.outs ? 'k' : (st.batterIndex > prev.batterIndex || st.runs > prev.runs || S.idx >= S.inning.pitches.length) ? 'walk' : null;
   stage.afterCall({ result: ended || (p.call === 'S' ? 'strike' : 'ball'), bases: runnersAt(S.idx), over: S.idx >= S.inning.pitches.length });
+  if (ended === 'k' && call === 'S') stage.punchOut(); // only a real strike three, along with the umpire's voice
   let wait = 5200;
   if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2, call === 'S' ? 0.6 : 0); stage.cheer(); wait = 6000; }
   else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 6000; }

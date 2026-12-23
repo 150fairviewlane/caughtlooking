@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polar, S2, FT, seeded, strip } from '../park.js?v=20261223b';
-import { ScoreboardTexture } from '../textures.js?v=20261223b';
-import { dugouts, bullpen } from '../extras.js?v=20261223b';
-import { lightTower } from './atlanta.js?v=20261223b';
+import { polar, S2, FT, seeded, strip } from '../park.js?v=20261223c';
+import { ScoreboardTexture } from '../textures.js?v=20261223c';
+import { dugouts, bullpen } from '../extras.js?v=20261223c';
+import { lightTower } from './atlanta.js?v=20261223c';
 
 // "Boston" park: a small, old, odd-shaped city ballpark. Very short left field with a towering green wall that has a
 // hand-turned scoreboard in it and seats on top; a deep corner right of center; bleachers across center and right with the

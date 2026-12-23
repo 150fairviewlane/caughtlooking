@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261223b'
+V = '20261223c'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 

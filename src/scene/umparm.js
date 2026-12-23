@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { play } from './motion.js?v=20261223c';
 
-// The player's own right arm. It rides on the camera and comes up when a strike is called: a sharp hammer for strikes
-// one and two, and a full punch-out on strike three. It is only a picture: calls and timing never wait for it.
+// The player's own right arm. It rides on the camera and comes up only on strike three, for the punch-out. It is only a picture: calls and timing never wait for it.
 
 // Tube along points with its own radius at each one, rounded off at the tip.
 function taper(points, radii, segs = 22, radial = 12) {
@@ -29,18 +29,17 @@ function grain(kind) {
   return t;
 }
 
-const ease = (t) => t * t * (3 - 2 * t);
-const out = (t) => 1 - Math.pow(1 - t, 3);
-
-// Keys: [seconds, across (-1..1 of the half screen), up (same), metres away, tilt x, turn y, lean z, easing]
-const STRIKE = [
-  [0, 0.75, -2.3, 0.5, 0.3, -1.15, -0.3], [0.13, 0.60, 0.16, 0.45, 0.42, -1.2, -0.20, out], [0.22, 0.52, -0.02, 0.62, -0.42, -1.05, 0.06, out],
-  [0.29, 0.53, 0.02, 0.58, -0.26, -1.05, 0.03, ease], [0.78, 0.53, 0.0, 0.58, -0.24, -1.05, 0.03, ease], [1.12, 0.85, -2.4, 0.5, 0.2, -1.1, -0.3, ease],
-];
+// The punch-out, one flowing move: the fist comes up by the shoulder, drives forward, settles and drops away.
+// at: across and up (-1..1 of the half screen), metres away. turn: tilt x, turn y, lean z.
 const PUNCH_OUT = [
-  [0, 0.6, -2.3, 0.5, 0.3, -1.0, 0.2], [0.17, -0.20, -0.12, 0.66, -0.35, -1.0, 1.0, out], [0.27, -0.26, -0.05, 0.72, -0.4, -1.0, 1.08, ease],
-  [0.42, 0.62, 0.26, 0.42, 0.22, -1.45, -0.42, out], [0.52, 0.50, 0.08, 0.45, -0.12, -1.3, -0.14, ease], [0.62, 0.52, 0.12, 0.44, 0.0, -1.3, -0.18, ease],
-  [1.35, 0.52, 0.09, 0.45, 0.0, -1.28, -0.16, ease], [1.8, 0.95, -2.5, 0.5, 0.2, -1.1, -0.3, ease],
+  [0, { at: [0.98, -1.9, 0.50], turn: [0.50, -1.00, 0.10] }],
+  [0.20, { at: [0.72, 0.02, 0.50], turn: [0.42, -1.10, 0.10] }],
+  [0.28, { at: [0.68, 0.10, 0.52], turn: [0.30, -1.12, 0.14] }],
+  [0.40, { at: [0.42, 0.10, 0.80], turn: [-0.55, -1.20, 0.34] }],
+  [0.52, { at: [0.45, 0.05, 0.75], turn: [-0.44, -1.18, 0.30] }],
+  [0.86, { at: [0.46, 0.03, 0.74], turn: [-0.42, -1.18, 0.29] }],
+  [1.06, { at: [0.62, -0.45, 0.64], turn: [-0.10, -1.12, 0.20] }],
+  [1.30, { at: [0.92, -2.2, 0.52], turn: [0.20, -1.05, 0.12] }],
 ];
 
 export class UmpArm {
@@ -74,34 +73,32 @@ export class UmpArm {
     const wrist = add(new THREE.CylinderGeometry(0.031, 0.031, 0.05, 28), glove, 0.002, -0.018, 0); wrist.scale.z = 1.15;
     const strap = add(new THREE.CylinderGeometry(0.0335, 0.0335, 0.022, 28), gold, 0.002, -0.024, 0); strap.scale.z = 1.15;
     const tab = add(new RoundedBoxGeometry(0.008, 0.019, 0.034, 2, 0.003), pad, 0.034, -0.024, 0.004); tab.rotation.y = 0.1;
-    const prof = []; for (let i = 0; i <= 70; i++) { const u = i / 70; prof.push(new THREE.Vector2(0.0365 + 0.017 * Math.min(1, u * 2.4) + 0.0025 * Math.sin(u * 60) * (1 - u) + 0.002 * Math.sin(u * 13 + 1), -0.045 - u * 0.8)); }
+    const prof = []; for (let i = 0; i <= 70; i++) { const u = i / 70; prof.push(new THREE.Vector2(0.0365 + 0.0125 * Math.min(1, u * 2) + 0.0012 * Math.sin(u * 60) * (1 - u), -0.045 - u * 0.8)); }
     prof.unshift(new THREE.Vector2(0.03, -0.047));
     const sg = new THREE.LatheGeometry(prof.reverse(), 40), sp = sg.attributes.position;
-    for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), a = Math.atan2(z, x), w = 1 + 0.035 * Math.sin(a * 3 + y * 60) + 0.02 * Math.sin(a * 5 - y * 95); sp.setXYZ(i, x * w, y, z * w * 1.1); }
+    for (let i = 0; i < sp.count; i++) { const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), a = Math.atan2(z, x), w = 1 + 0.016 * Math.sin(a * 3 + y * 60) + 0.012 * Math.sin(a * 5 - y * 95); sp.setXYZ(i, x * w, y, z * w * 1.1); }
     sg.computeVertexNormals(); add(sg, shirt);
     for (const [y, m] of [[-0.052, trim], [-0.063, shirt]]) { const c = add(new THREE.TorusGeometry(0.0375, 0.0042, 10, 44), m, 0, y, 0); c.rotation.x = Math.PI / 2; c.scale.set(1.02, 1.12, 1); }
   }
 
-  // big = strike three
-  punch(big) { this.keys = big ? PUNCH_OUT : STRIKE; this.big = big; this.t = 0; }
+  punch() { this.t = 0; }
   hide() { this.t = -1; this.kick = 0; this.group.visible = false; }
 
   update(dt) {
     if (this.t < 0) return;
     this.t += dt;
-    const K = this.keys, t = this.t;
-    if (t >= K[K.length - 1][0]) { this.hide(); return; }
-    let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
-    const a = K[i], b = K[i + 1], u = (b[7] || ease)(THREE.MathUtils.clamp((t - a[0]) / (b[0] - a[0]), 0, 1)), v = (n) => a[n] + (b[n] - a[n]) * u;
-    const d = v(3), halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * d, halfW = halfH * this.camera.aspect;
+    const t = this.t;
+    if (t >= PUNCH_OUT[PUNCH_OUT.length - 1][0]) { this.hide(); return; }
+    const { at, turn } = play(PUNCH_OUT, t);
+    const d = at[2], halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * d, halfW = halfH * this.camera.aspect;
     // on tall phone screens keep the fist inside the edge without letting it fill the view
     const size = THREE.MathUtils.clamp(0.55 + this.camera.aspect * 0.5, 0.75, 1.1);
-    this.group.position.set(v(1) * Math.min(halfW, halfH * 1.25), v(2) * halfH, -d);
-    this.group.rotation.set(v(4), v(5), v(6));
+    this.group.position.set(at[0] * Math.min(halfW, halfH * 1.25), at[1] * halfH, -d);
+    this.group.rotation.set(...turn);
     this.group.scale.setScalar(size);
     this.group.visible = true;
     // a little jolt through the mask at the moment of the punch
-    const hit = this.big ? 0.42 : 0.22, w = t - hit;
-    this.kick = w > 0 ? Math.exp(-w * 9) * Math.sin(w * 34) * (this.big ? 1 : 0.4) : 0;
+    const w = t - 0.38;
+    this.kick = w > 0 ? Math.exp(-w * 9) * Math.sin(w * 34) : 0;
   }
 }

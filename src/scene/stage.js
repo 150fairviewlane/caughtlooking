@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { skyDome, Look } from './look.js?v=20261223b';
-import { addTeammates, benchTime, benchLight } from './extras.js?v=20261223b';
-import { Park } from './park.js?v=20261223b';
-import { parkConfig } from './parks/index.js?v=20261223b';
-import { Pitcher, Batter, Catcher, Runners, Fielders, releaseFor, RELEASE_AT, dressAll } from './players.js?v=20261223b';
-import { loadAthlete } from './athlete.js?v=20261223b';
-import { ballTextures } from './textures.js?v=20261223b';
-import { LIGHT, phaseNow, towards } from './daylight.js?v=20261223b';
-import { UmpArm } from './umparm.js?v=20261223b';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261223b';
+import { skyDome, Look } from './look.js?v=20261223c';
+import { addTeammates, benchTime, benchLight } from './extras.js?v=20261223c';
+import { Park } from './park.js?v=20261223c';
+import { parkConfig } from './parks/index.js?v=20261223c';
+import { Pitcher, Batter, Catcher, Runners, Fielders, releaseFor, RELEASE_AT, dressAll } from './players.js?v=20261223c';
+import { loadAthlete } from './athlete.js?v=20261223c';
+import { ballTextures } from './textures.js?v=20261223c';
+import { LIGHT, phaseNow, towards } from './daylight.js?v=20261223c';
+import { UmpArm } from './umparm.js?v=20261223c';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261223c';
 
 const CATCH_Z = 0.3;
 
@@ -185,8 +185,8 @@ export class Stage {
     this.renderer.domElement.insertAdjacentElement('afterend', v);
   }
 
-  // the player called a strike: up comes the arm (a full punch-out on strike three)
-  callStrike(big) { this.arm.punch(big); }
+  // the player called strike three: up comes the arm
+  punchOut() { this.arm.punch(); }
 
   // Everyone reacts to the call. result: 'strike' | 'ball' | 'k' | 'walk'; bases: who stands where afterwards;
   // over: the inning just ended. All of it is scenery and stops the moment the next pitch is asked for.
