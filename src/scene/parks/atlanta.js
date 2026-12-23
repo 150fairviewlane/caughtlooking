@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polar, S2, FT, seeded, strip, offset, pathNormals, resample } from '../park.js?v=20261216b';
-import { ScoreboardTexture } from '../textures.js?v=20261216b';
+import { polar, S2, FT, seeded, strip, offset, pathNormals, resample, masonry } from '../park.js?v=20261223a';
+import { ScoreboardTexture, archTexture, foliageTexture } from '../textures.js?v=20261223a';
 
 // "Atlanta" park, matched to a photo of the real park from behind home plate: a three-deck grandstand with a big roof that
 // wraps from behind home into right field (with a glass club under the outfield seats), low bleachers in left field backed by
@@ -18,7 +18,7 @@ export const ATLANTA = {
   wall: [[-45, 335], [-32, 372], [-20, 385], [-8, 402], [0, 400], [8, 402], [20, 375], [32, 350], [45, 325]],
   wallH: [8, 8, 8, 8, 8, 8, 8, 8], // feet, per segment: one dark-green padded wall all the way around
   colors: { seat: '#1d5a3b', pad: '#1b3a33' },
-  field: { clay: '#b3613b', track: '#8f5537' },
+  field: {},
   skyline: false,
   trees: false, // open sky beyond center field, as in the reference photo
   build(P) {
@@ -82,7 +82,7 @@ export function leftFieldBleachers(P) {
   P.tieredStand(path, [{ inset: 0, depth: D, h0: 2.6, rise: 9.5, fascia: 2.6 }], { seed: 17, crowd: 0.9 });
   const n = pathNormals(path);
   const front = offset(path, n, F), back = offset(path, n, F + 10);
-  const brick = P.m.brick.clone(); brick.side = THREE.DoubleSide; brick.emissiveMap = brick.map; brick.emissive.set('#ffffff'); brick.emissiveIntensity = 0.28; // sunlit look even when facing away from the sun
+  const brick = masonry(P.m.brick.clone()); brick.side = THREE.DoubleSide;
   const geos = [strip(front, 0, front, TOP, 1 / 2.2, 1 / 2.2)];
   for (const i of [0, path.length - 1]) geos.push(strip([path[i], back[i]], 0, [path[i], back[i]], i ? TOP : 15, 1 / 2.2, 1 / 2.2));
   P.root.add(new THREE.Mesh(mergeGeometries(geos), brick));
@@ -92,13 +92,20 @@ export function leftFieldBleachers(P) {
   // arches: dark openings into the concourse, all along the facade
   const arch = new THREE.Shape(); const w = 6.4, h = 6.0;
   arch.moveTo(-w / 2, 0); arch.lineTo(-w / 2, h - w / 2); arch.absarc(0, h - w / 2, w / 2, Math.PI, 0, true); arch.lineTo(w / 2, 0); arch.lineTo(-w / 2, 0);
-  const dark = new THREE.MeshBasicMaterial({ color: '#1c1714' });
+  const dark = new THREE.MeshBasicMaterial({ map: archTexture() }), trimMat = new THREE.MeshStandardMaterial({ color: '#d9ceb8', roughness: 0.85 });
+  const ringG = [];
   const ag = [];
-  for (const [x, z] of resample(offset(path, n, F - 0.06), 8.6).slice(1)) {
+  for (const [x, z, yaw] of resample(offset(path, n, F - 0.06), 8.6).slice(1)) {
     const g = new THREE.ShapeGeometry(arch, 8);
-    g.applyMatrix4(new THREE.Matrix4().makeRotationY(Math.atan2(-x, -z))); g.translate(x, 15.35, z); ag.push(g);
+    const guv = g.attributes.uv, gp = g.attributes.position; for (let i = 0; i < guv.count; i++) guv.setXY(i, gp.getX(i) / w + 0.5, gp.getY(i) / h);
+    // stone surround with a keystone
+    const o = arch.clone(); const ro = w / 2 + 0.55; o.curves = []; o.moveTo(-ro, 0); o.lineTo(-ro, h - w / 2); o.absarc(0, h - w / 2, ro, Math.PI, 0, true); o.lineTo(ro, 0); o.lineTo(w / 2, 0); o.lineTo(w / 2, h - w / 2); o.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); o.lineTo(-w / 2, 0); o.closePath();
+    const rg = new THREE.ShapeGeometry(o, 10); const key = new THREE.PlaneGeometry(0.9, 1.3); key.translate(0, h + 0.3, 0.03);
+    const mm = new THREE.Matrix4().makeRotationY(Math.atan2(Math.cos(yaw), -Math.sin(yaw))); mm.setPosition(x, 15.35, z);
+    for (const q of [rg, key]) { q.translate(0, 0, 0.12); q.applyMatrix4(mm); ringG.push(q); }
+    g.translate(0, 0, 0.05); g.applyMatrix4(mm); ag.push(g);
   }
-  P.root.add(new THREE.Mesh(mergeGeometries(ag), dark));
+  P.root.add(new THREE.Mesh(mergeGeometries(ag), dark), new THREE.Mesh(mergeGeometries(ringG), trimMat));
   // covered pavilion on the arcade roof, between the left-corner upper deck and the video board, with fans under it
   const tp = path.filter((_, i) => { const d = -9 - i * 2; return d <= -29 && d >= -37; });
   const tn = pathNormals(tp);
@@ -142,10 +149,14 @@ export function centerField(P) {
   const box = new THREE.Mesh(new THREE.BoxGeometry(W, H, 10), green); box.position.set(0, H / 2, -5); be.add(box);
   for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.1, 0.1), glassDark); w.position.set(-W / 2 + 4 + i * 5.2, H - 2.2, 0.03); be.add(w); }
   const lip = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.5, 10.4), P.m.steel); lip.position.set(0, H + 0.25, -5); be.add(lip);
-  // one small tree in front, off to the side of the pitcher
-  const [tx, tz] = at(P, 7.5, 5);
-  add(P, new THREE.IcosahedronGeometry(3.2, 1), new THREE.MeshStandardMaterial({ color: '#36602f', roughness: 1, flatShading: true }), tx, 4.6, tz).scale.y = 0.85;
-  add(P, new THREE.CylinderGeometry(0.25, 0.35, 3.2, 6), P.m.wood, tx, 1.6, tz);
+  // a low bed of shrubs in front of the wall, off to the side of the pitcher
+  const leaf = new THREE.MeshStandardMaterial({ map: foliageTexture(), roughness: 1 }), sg = [], sr = seeded(71);
+  for (let i = 0; i < 15; i++) {
+    const [sx, sz] = at(P, 5.2 + i * 0.34 + sr() * 0.2, 3.4 + sr() * 3.4), g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, rad = 0.9 + sr() * 0.8;
+    for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), d = rad * (1 + 0.16 * Math.sin(x * 7 + i) * Math.sin(y * 8 + i * 2) + 0.1 * Math.sin(z * 15 + x * 11)); p.setXYZ(k, x * d, y * d * 1.05, z * d); }
+    g.computeVertexNormals(); g.translate(sx, 2.3 + rad * 0.55, sz); sg.push(g);
+  }
+  add(P, mergeGeometries(sg), leaf);
   // brick building behind, left of center
   const bb = new THREE.Group(); { const [x, z] = at(P, -4.5, 31); bb.position.set(x, 0, z); } faceHome(bb); P.root.add(bb);
   const bw = 26, bh = 21;
@@ -195,8 +206,11 @@ function flagpole(P, x, z, base, h) {
   for (let i = 0; i < 7; i++) { k.fillStyle = i % 2 ? '#f2f0ea' : '#b8312b'; k.fillRect(0, i * 64 / 7, 96, 64 / 7 + 1); }
   k.fillStyle = '#2b3a67'; k.fillRect(0, 0, 40, 32);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const f = add(P, new THREE.PlaneGeometry(3, 2).translate(1.5, 0, 0), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.8 }), x, base + h - 1.1, z);
-  f.rotation.y = 0.9;
+  const f = add(P, new THREE.PlaneGeometry(3.6, 2.3, 16, 4).translate(1.8, 0, 0), new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.8 }), x, base + h - 1.1, z);
+  f.rotation.y = 0.5;
+  // ripple in the breeze
+  const fp = f.geometry.attributes.position, flat = fp.array.slice();
+  P.updaters.push((time) => { for (let i = 0; i < fp.count; i++) { const u = flat[i * 3] / 3.6; fp.setZ(i, Math.sin(u * 7 - time * 5 + x) * 0.22 * u); fp.setY(i, flat[i * 3 + 1] - u * u * 0.35 + Math.sin(u * 5 - time * 4) * 0.05 * u); } fp.needsUpdate = true; f.geometry.computeVertexNormals(); });
 }
 
 // The big video board in left-center, raised above the arcade on two legs, with stat columns on each side and panels below.
@@ -207,15 +221,18 @@ export function scoreboard(P) {
   const Y = 35;
   const face = new THREE.Mesh(new THREE.PlaneGeometry(34, 15.9), new THREE.MeshBasicMaterial({ map: P.scoreboard.texture, toneMapped: false }));
   face.position.y = Y; grp.add(face);
+  // batting orders down each side
   const col = (seed) => {
-    const c = document.createElement('canvas'); c.width = 96; c.height = 352; const k = c.getContext('2d'); const r = seeded(seed);
-    k.fillStyle = '#0c1216'; k.fillRect(0, 0, 96, 352);
+    const c = document.createElement('canvas'); c.width = 192; c.height = 704; const k = c.getContext('2d'); const r = seeded(seed);
+    k.fillStyle = '#0a1a1f'; k.fillRect(0, 0, 192, 704);
+    k.fillStyle = seed === 5 ? '#1d6f72' : '#23305f'; k.fillRect(0, 0, 192, 78); k.fillStyle = '#f4efe3'; k.font = '800 40px Arial, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText(seed === 5 ? 'HOME' : 'AWAY', 96, 41);
+    const pos = ['CF', 'SS', 'RF', '1B', '3B', 'DH', 'LF', 'C', '2B'].sort(() => r() - 0.5);
     for (let i = 0; i < 9; i++) {
-      k.fillStyle = '#1c2a33'; k.fillRect(6, 8 + i * 38, 84, 32);
-      k.fillStyle = i === 0 ? '#fdb913' : '#e9e4d6'; k.fillRect(12, 16 + i * 38, 22 + r() * 18, 16);
-      k.fillStyle = '#fdb913'; k.fillRect(62, 16 + i * 38, 20, 16);
+      const y = 86 + i * 68; k.fillStyle = i % 2 ? '#10272d' : '#143139'; k.fillRect(6, y, 180, 62);
+      k.fillStyle = '#fdb913'; k.textAlign = 'left'; k.font = '800 40px Arial, sans-serif'; k.fillText(String(2 + Math.floor(r() * 60)), 20, y + 33);
+      k.fillStyle = '#e9e4d6'; k.textAlign = 'right'; k.fillText(pos[i], 174, y + 33);
     }
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
   };
   for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 15.9), col(s > 0 ? 5 : 6)); m.position.set(s * 19.6, Y, 0); grp.add(m); }
   // panels under the board (plain colours, no names)

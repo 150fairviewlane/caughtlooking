@@ -3,7 +3,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 // Photographic sky: a CC0 HDR sky (see CREDITS.md) stored as a small JPEG of the upper hemisphere.
 // Pixels hold x/(1+x) in gamma 2.2, so the shader can undo it and get back bright HDR values for the sun and glow.
@@ -28,7 +27,9 @@ export function skyDome({ url, yaw = 0, intensity = 1 }) {
         float v = clamp((0.5 * PI - el) / (0.5 * PI) / ${SKY_V_SPAN.toFixed(5)}, 0.0, 0.995);
         vec3 t = pow(texture2D(map, vec2(u, 1.0 - v)).rgb, vec3(2.2));
         vec3 hdr = t / max(vec3(1.0) - t, vec3(0.02));
-        vec3 c = mix(fallback, hdr * intensity, ready);
+        hdr = mix(vec3(dot(hdr, vec3(0.25, 0.6, 0.15))), hdr, 1.45); // richer blue between the clouds
+        hdr *= mix(vec3(1.0), vec3(1.10, 0.98, 0.86), exp(-max(el, 0.0) * 5.0)); // warm haze near the horizon
+        vec3 c = mix(fallback, max(hdr, 0.0) * intensity, ready);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -43,29 +44,26 @@ export function skyDome({ url, yaw = 0, intensity = 1 }) {
   return { mesh, loaded };
 }
 
-// Colour grade + vignette, run after tone mapping (works on display colours).
-const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, contrast: { value: 1.06 }, saturation: { value: 1.08 }, warmth: { value: 0.025 }, vignette: { value: 0.22 }, aspect: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float contrast, saturation, warmth, vignette, aspect; varying vec2 vUv;
-    void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, saturation);
-      c = (c - 0.5) * contrast + 0.5;
-      c += vec3(warmth, warmth * 0.35, -warmth);
-      vec2 q = (vUv - 0.5) * vec2(aspect, 1.0);
-      c *= 1.0 - vignette * smoothstep(0.35, 1.05, length(q));
-      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`,
-};
+// One colour grade for every device: it is folded into the tone-mapping step every material already runs, so phones and
+// tablets get the same picture as desktops at no extra cost. Warm highlights, cool shadows, a little more contrast.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 ACESFilmicToneMapping( vec3 color ) {', 'vec3 clAces( vec3 color ) {',
+) + `
+vec3 ACESFilmicToneMapping( vec3 color ) {
+  vec3 c = clAces( color );
+  float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+  c = mix( vec3( l ), c, 1.10 );
+  c *= mix( vec3( 0.93, 0.99, 1.10 ), vec3( 1.045, 1.0, 0.925 ), smoothstep( 0.02, 0.55, l ) );
+  return clamp( c, 0.0, 1.0 );
+}
+`;
 
-// Renders with soft bloom + grading when the device keeps up; falls back to a plain render when it doesn't.
+// Renders with soft bloom when the device keeps up; falls back to a plain render when it doesn't.
 export class Look {
   constructor(renderer, scene, camera) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
     const q = new URLSearchParams(location.search);
-    // Bloom + grade need a full-size HDR buffer; on tablets/phones that costs too much memory, so they run the plain
+    // Bloom needs a full-size HDR buffer; on tablets/phones that costs too much memory, so they run the plain
     // (still tone-mapped) render unless ?fx=1. Desktops get the extras. ?lite=1 turns them off everywhere.
     const touch = navigator.maxTouchPoints > 1 || /iPad|iPhone|Android/i.test(navigator.userAgent);
     this.post = q.get('lite') === '1' ? false : q.get('fx') === '1' ? true : !touch;
@@ -81,8 +79,6 @@ export class Look {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.32, 0.55, 0.92);
     c.addPass(this.bloom);
     c.addPass(new OutputPass());
-    this.grade = new ShaderPass(GradeShader);
-    c.addPass(this.grade);
   }
 
   setSize(w, h) {
@@ -91,7 +87,6 @@ export class Look {
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
     }
-    if (this.grade) this.grade.uniforms.aspect.value = w / h;
   }
 
   render(dt) {

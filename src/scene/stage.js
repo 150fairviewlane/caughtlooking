@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { skyDome, Look } from './look.js?v=20261216b';
-import { Park } from './park.js?v=20261216b';
-import { parkConfig } from './parks/index.js?v=20261216b';
-import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261216b';
-import { loadAthlete } from './athlete.js?v=20261216b';
-import { ballTexture } from './textures.js?v=20261216b';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261216b';
+import { skyDome, Look } from './look.js?v=20261223a';
+import { Park } from './park.js?v=20261223a';
+import { parkConfig } from './parks/index.js?v=20261223a';
+import { Pitcher, Batter, Catcher, fielders, RELEASE_AT, dressAll } from './players.js?v=20261223a';
+import { loadAthlete } from './athlete.js?v=20261223a';
+import { ballTexture } from './textures.js?v=20261223a';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261223a';
 
 const CATCH_Z = 0.3;
 
@@ -14,7 +14,7 @@ export class Stage {
     const renderer = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.72;
+    renderer.toneMappingExposure = 0.84;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -35,6 +35,7 @@ export class Stage {
     this.buildBall();
     this.buildOverlay();
     this.buildGuide();
+    this.buildAir();
 
     this.camSide = -1; this.camSideTarget = -1;
     this.clock = 0;
@@ -49,10 +50,10 @@ export class Stage {
 
   buildSky() {
     // sun low behind home plate on the third-base side (matches the sun in the sky photo)
-    this.sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(-62));
+    this.sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 15), THREE.MathUtils.degToRad(-36));
     const az = Math.atan2(this.sun.x, -this.sun.z) / (Math.PI * 2);
-    const SUN_U = 0.6045; // where the sun sits across the sky image
-    const { mesh, loaded } = skyDome({ url: new URL('../../assets/env/sky-sunset.jpg', import.meta.url).href, yaw: SUN_U - az, intensity: 0.9 });
+    const SUN_U = 0.5957; // where the sun sits across the sky image (turned a little so the bluest part is over center field)
+    const { mesh, loaded } = skyDome({ url: new URL('../../assets/env/sky-golden.jpg', import.meta.url).href, yaw: SUN_U - az + 0.013, intensity: 0.82 });
     this.sky = mesh;
     this.scene.add(mesh);
     // image-based light from the same sky (re-made once the photo has loaded)
@@ -138,6 +139,33 @@ export class Stage {
     this.scene.add(g);
   }
 
+  // Air you can almost feel: dust drifting in the low sun, and a soft darkening at the corners of the screen.
+  buildAir() {
+    const N = 90, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+    for (let i = 0; i < N; i++) { pos.set([(Math.random() - 0.5) * 16, Math.random() * 4.5, -1.5 - Math.random() * 22], i * 3); seed[i] = Math.random(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    this.airTime = { value: 0 };
+    const m = new THREE.ShaderMaterial({
+      uniforms: { t: this.airTime, px: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `uniform float t, px; attribute float aSeed; varying float a;
+        void main(){ vec3 p = position; float s = aSeed * 6.283;
+          p.x = mod(p.x + 8.0 + t * (0.10 + aSeed * 0.12), 16.0) - 8.0; p.y += sin(t * 0.35 + s * 3.0) * 0.25; p.z += sin(t * 0.22 + s) * 0.4;
+          vec4 v = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * v;
+          a = (0.35 + 0.65 * abs(sin(t * 0.7 + s * 5.0))) * smoothstep(0.8, 3.0, -v.z) * 0.17;
+          gl_PointSize = clamp(px * (5.0 + aSeed * 7.0) / -v.z, 1.0, 5.0 * px / 2.0 + 1.0); }`,
+      fragmentShader: `varying float a; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(1.0, 0.84, 0.58), a * smoothstep(0.5, 0.05, d)); }`,
+    });
+    this.air = new THREE.Points(g, m); this.air.frustumCulled = false; this.air.renderOrder = 5;
+    m.uniforms.px.value = this.renderer.getPixelRatio() * 1.6;
+    this.scene.add(this.air);
+    const v = document.createElement('div');
+    v.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,rgba(8,14,20,0) 52%,rgba(8,14,20,.38) 100%)';
+    this.renderer.domElement.insertAdjacentElement('afterend', v);
+  }
+
+  cheer() { this.park.cheer(2); }
+
   // optional faint zone outline shown during pitches (helper mode)
   buildGuide() {
     const m = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthTest: false, fog: false });
@@ -179,7 +207,7 @@ export class Stage {
   }
 
   setMatchup(pitcher, batter) {
-    this.pitcher.setHand(pitcher.hand);
+    this.pitcher.setPitcher(pitcher);
     this.batter.setBatter(batter);
     this.camSideTarget = batter.hand === 'R' ? -1 : 1; // ump sets up in the slot on the batter's side
     this.zone = zoneFor(batter.height);
@@ -291,6 +319,7 @@ export class Stage {
     const dt = realDt * (this.slow ?? 1); // gameplay time (slows down during a replay)
     this.sim = (this.sim || 0) + dt;
     this.park.update(this.clock);
+    this.airTime.value = this.clock;
     this.pitcher.update(dt);
     this.batter.update(dt, this.clock);
     // camera: ump crouched in the slot

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  fieldLayoutTexture, FIELD_RECT, stoneTexture, glowTexture, windowTextures,
-} from './textures.js?v=20261216b';
+  stoneTexture, glowTexture, windowTextures, seatTexture, stepsTexture, ribbonTexture, concourseTexture, deckTexture,
+} from './textures.js?v=20261223a';
+
+import { addCrowd, crowdTime, crowdCheer } from './crowd.js?v=20261223a';
+import { groundMaterial } from './ground.js?v=20261223a';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;
@@ -64,6 +67,8 @@ export function resample(path, step) {
   return out;
 }
 
+const pathLen = (p) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
+
 // Quad strip between two polylines with per-vertex heights. Returns BufferGeometry with length-based UVs.
 export function strip(a, ya, b, yb, uScale = 1, vScale = 1) {
   const pos = [], uv = [], idx = [];
@@ -84,25 +89,23 @@ export function strip(a, ya, b, yb, uScale = 1, vScale = 1) {
   return g;
 }
 
-// Low-poly fan: tapered torso with shoulders and a round head. aHead marks head vertices so each fan
-// gets a skin tone of their own instead of a head tinted the same colour as their shirt.
-function crowdGeometry() {
-  const body = new THREE.CylinderGeometry(0.19, 0.23, 0.6, 6, 1); body.translate(0, 0.4, 0); body.scale(1, 1, 0.75);
-  const shoulders = new THREE.SphereGeometry(0.2, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2); shoulders.scale(1.15, 0.45, 0.85); shoulders.translate(0, 0.7, 0);
-  const head = new THREE.IcosahedronGeometry(0.12, 0); head.scale(0.95, 1.1, 1); head.translate(0, 0.88, 0.02);
-  const parts = [body, shoulders, head].map((g) => (g.index ? g.toNonIndexed() : g));
-  parts.forEach((g, k) => {
-    const n = g.attributes.position.count;
-    const c = new Float32Array(n * 3).fill(1), h = new Float32Array(n).fill(k === 2 ? 1 : 0);
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('aHead', new THREE.BufferAttribute(h, 1));
-    g.deleteAttribute('uv');
-  });
-  const geo = mergeGeometries(parts); geo.computeVertexNormals();
-  return geo;
+// Brick seen from across a ballpark: calm the photo's repeating blotches and add broad natural variation instead.
+export function masonry(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { float far = smoothstep(15.0, 90.0, length(vViewPosition));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.262, 0.112, 0.068) * diffuse, mix(0.35, 0.8, far));
+        float course = 0.5 + 0.5 * sin(vWPos.y * 5.2);
+        diffuseColor.rgb *= 0.94 + 0.10 * sin(vWPos.x * 0.23 + sin(vWPos.z * 0.31) * 1.7) * sin(vWPos.z * 0.19 + vWPos.y * 0.5) + 0.05 * course; }`);
+  };
+  m.customProgramCacheKey = () => 'cl-masonry';
+  return m;
 }
-const FAN_SKIN = ['#8d5a3b', '#c58c64', '#e0ac85', '#6b4430', '#b37a55', '#f0c4a0', '#9c6644', '#d9a27c'];
-
-const SHIRTS = ['#f2efe8', '#f2efe8', '#e7542b', '#ff6a1f', '#1d6f72', '#2d4f8a', '#c9312c', '#f1c232', '#3e3e44', '#7d9c4a', '#ffffff', '#dfe7ee', '#b44a7a', '#25262b'];
+function concourseMaterial() {
+  const t = concourseTexture();
+  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.9, side: THREE.DoubleSide });
+}
 
 export class Park {
   // cfg: a park description from ./parks/ (walls, colours and a build() that adds the park's own structures)
@@ -112,7 +115,6 @@ export class Park {
     this.cfg = cfg;
     this.root = new THREE.Group();
     scene.add(this.root);
-    this.crowdMats = [];
     this.updaters = [];
     this.wall = cfg.wall;
     this.wallH = cfg.wallH;
@@ -145,7 +147,7 @@ export class Park {
     const c = this.cfg.colors || {};
     const brickMap = photoTex('brick.jpg', { repeat: 1.8 }), brickN = photoTex('brick-n.jpg', { srgb: false, repeat: 1.8 });
     this.m = {
-      brick: new THREE.MeshStandardMaterial({ map: brickMap, normalMap: brickN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.88, color: c.brickTint || '#ffffff' }),
+      brick: masonry(new THREE.MeshStandardMaterial({ map: brickMap, normalMap: brickN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.88, color: c.brickTint || '#ffffff' })),
       stone: new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.85 }),
       pad: new THREE.MeshStandardMaterial({ color: c.pad || '#1e3b33', roughness: 0.75 }),
       cap: new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.6 }),
@@ -153,9 +155,17 @@ export class Park {
       roof: new THREE.MeshStandardMaterial({ color: '#30373b', roughness: 0.75, metalness: 0.25, side: THREE.DoubleSide }),
       roofEdge: new THREE.MeshStandardMaterial({ color: '#262c30', roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide }),
       steelLight: new THREE.MeshStandardMaterial({ color: '#8e9aa0', roughness: 0.4, metalness: 0.7 }),
-      seat: new THREE.MeshStandardMaterial({ color: c.seat || '#1f5a3a', roughness: 0.7 }),
+      brick2: masonry(new THREE.MeshStandardMaterial({ map: brickMap, normalMap: brickN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.9, side: THREE.DoubleSide })),
+      seat: new THREE.MeshStandardMaterial({ map: seatTexture(c.seat || '#1f5a3a'), vertexColors: true, roughness: 0.65, side: THREE.DoubleSide }),
+      steps: new THREE.MeshStandardMaterial({ map: stepsTexture(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }),
+      ribbon: new THREE.MeshBasicMaterial({ map: ribbonTexture(c.ribbon), side: THREE.DoubleSide }),
+      railGlass: new THREE.MeshStandardMaterial({ color: '#9fb4bd', roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+      steelLight2: new THREE.MeshStandardMaterial({ color: '#c9ced0', roughness: 0.45, metalness: 0.4, side: THREE.DoubleSide }),
+      soffit: new THREE.MeshStandardMaterial({ color: '#5d6163', roughness: 0.9, emissive: '#3a3026', emissiveIntensity: 0.35, side: THREE.DoubleSide }),
+      hall: concourseMaterial(),
+      truss: new THREE.MeshStandardMaterial({ color: '#8d979c', roughness: 0.6, metalness: 0.3, emissive: '#4b5257', emissiveIntensity: 0.25, side: THREE.DoubleSide }),
+      roofUnder: new THREE.MeshStandardMaterial({ map: deckTexture(), color: '#a9b0b3', roughness: 0.8, emissive: '#8a8478', emissiveIntensity: 0.4, side: THREE.DoubleSide }),
       concrete: new THREE.MeshStandardMaterial({ color: '#b9b2a6', roughness: 0.95 }),
-      chalk: new THREE.MeshStandardMaterial({ color: '#f6f3ea', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
       wood: new THREE.MeshStandardMaterial({ color: '#8a5a36', roughness: 0.85 }),
       glass: new THREE.MeshStandardMaterial({ color: '#2b3f4f', roughness: 0.15, metalness: 0.4, emissive: '#ffb46b', emissiveIntensity: 0.35 }),
       foliage: new THREE.MeshStandardMaterial({ map: photoTex('grass.jpg', { repeat: 3 }), color: '#3f5a37', roughness: 1 }),
@@ -164,49 +174,10 @@ export class Park {
   }
 
   ground() {
-    const layout = fieldLayoutTexture({ wall: this.wallPts, infield: { mound: this.mound, arcR: 95 * FT, bases: this.bases }, colors: this.cfg.field });
-    const mat = new THREE.MeshStandardMaterial({ map: layout, roughness: 0.94 });
-    const u = {
-      grassMap: { value: photoTex('grass.jpg') }, grassN: { value: photoTex('grass-n.jpg', { srgb: false }) },
-      clayMap: { value: photoTex('clay.jpg') }, clayN: { value: photoTex('clay-n.jpg', { srgb: false }) },
-    };
-    // custom samplers only bind reliably after a recompile once the photos have arrived
-    Promise.all(Object.values(u).map((x) => x.value.userData.loaded)).then(() => { mat.needsUpdate = true; });
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, u);
-      sh.vertexShader = 'varying vec2 vWXZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
-      sh.fragmentShader = 'uniform sampler2D grassMap, grassN, clayMap, clayN;\nvarying vec2 vWXZ;\n' + sh.fragmentShader.replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-         // real grass / clay photos add texture; the painted layout keeps the colours and the mow pattern
-         vec3 base = diffuseColor.rgb;
-         float dirt = smoothstep(0.015, 0.06, base.r - base.g);
-         float chalk = smoothstep(0.45, 0.6, min(base.r, min(base.g, base.b)));
-         vec2 wuv = vec2(vWXZ.x, -vWXZ.y);
-         vec3 gr = (texture2D(grassMap, wuv / 2.4).rgb * 0.6 + texture2D(grassMap, wuv / 11.0 + 0.37).rgb * 0.4) / vec3(0.0601, 0.1085, 0.0231);
-         vec3 cl = (texture2D(clayMap, wuv / 1.7).rgb * 0.65 + texture2D(clayMap, wuv / 7.3 + 0.21).rgb * 0.35) / vec3(0.1315, 0.0499, 0.0286);
-         gr = mix(vec3(dot(gr, vec3(0.33))), gr, 0.45);
-         cl = mix(vec3(dot(cl, vec3(0.33))), cl, 0.6);
-         float far = smoothstep(25.0, 140.0, length(vViewPosition));
-         vec3 det = mix(gr, cl, dirt);
-         diffuseColor.rgb *= mix(vec3(1.0), det, (1.0 - chalk) * mix(0.9, 0.45, far));`,
-      ).replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-         {
-           vec3 gn = texture2D(grassN, wuv / 2.4).xyz * 2.0 - 1.0;
-           vec3 cn = texture2D(clayN, wuv / 1.7).xyz * 2.0 - 1.0;
-           vec3 tn = mix(gn * vec3(0.7, 0.7, 1.0), cn, dirt);
-           tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), max(far, chalk)));
-           normal = normalize((viewMatrix * vec4(tn.x, tn.z, -tn.y, 0.0)).xyz);
-         }`,
-      );
-    };
-    const size = FIELD_RECT.size;
-    const g = new THREE.PlaneGeometry(size, size, 1, 1);
-    g.rotateX(-Math.PI / 2);
+    const mat = (this.groundMat = groundMaterial({ photo: photoTex, wall: this.wallPts, mound: this.mound, colors: this.cfg.field }));
+    const g = new THREE.PlaneGeometry(190, 190, 1, 1).rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(g, mat);
-    mesh.position.set(FIELD_RECT.x0 + size / 2, 0, FIELD_RECT.z0 + size / 2);
+    mesh.position.set(0, 0, -62);
     mesh.receiveShadow = true;
     this.root.add(mesh);
     // outer ground (under stands, beyond)
@@ -223,28 +194,12 @@ export class Park {
     const plate = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 });
     plate.rotateX(Math.PI / 2); plate.translate(0, 0.022, 0);
     add(plate, new THREE.MeshStandardMaterial({ color: '#fbfaf5', roughness: 0.5 }), [0, 0, 0]);
-    // batter's boxes + catcher's box (chalk lines as thin boxes)
-    const line = (x1, z1, x2, z2) => {
-      const len = Math.hypot(x2 - x1, z2 - z1);
-      const g = new THREE.BoxGeometry(0.075, 0.004, len + 0.075);
-      add(g, this.m.chalk, [(x1 + x2) / 2, 0.003, (z1 + z2) / 2], Math.atan2(x2 - x1, z2 - z1));
-    };
-    for (const sx of [-1, 1]) {
-      const xi = sx * (0.2159 + 0.1524), xo = sx * (0.2159 + 0.1524 + 1.2192);
-      const zf = -0.915, zb = 0.915;
-      line(xi, zf, xi, zb); line(xo, zf, xo, zb); line(xi, zf, xo, zf); line(xi, zb, xo, zb);
-    }
-    line(-0.54, 0.915, -0.54, 3.3); line(0.54, 0.915, 0.54, 3.3); line(-0.54, 3.3, 0.54, 3.3);
-    // foul lines near home (crisp geometry)
-    for (const sx of [-1, 1]) {
-      const x1 = sx * 1.6 * S2, z1 = -1.6 * S2, x2 = sx * 26 * S2, z2 = -26 * S2;
-      line(x1, z1, x2, z2);
-    }
-    // pitcher's mound
-    const moundGeo = new THREE.CylinderGeometry(1.2, 2.75, 0.254, 40, 1);
-    const clay = new THREE.MeshStandardMaterial({ color: '#b0603a', roughness: 0.95 });
-    add(moundGeo, clay, [0, 0.127 - 0.001, this.mound]).castShadow = false;
-    add(new THREE.BoxGeometry(0.61, 0.03, 0.15), new THREE.MeshStandardMaterial({ color: '#fbfaf5' }), [0, 0.26, this.mound + 0.05]);
+    // pitcher's mound: a smooth 10-inch hill with a flat table on top, in the same clay as the infield
+    const prof = [];
+    for (let i = 0; i <= 24; i++) { const r = (i / 24) * 2.85, k = THREE.MathUtils.clamp((r - 0.75) / 2.05, 0, 1); prof.push(new THREE.Vector2(Math.max(r, 0.001), 0.256 * (1 - k * k * (3 - 2 * k)) - 0.002)); }
+    const hill = new THREE.LatheGeometry(prof.reverse(), 56); hill.computeVertexNormals();
+    add(hill, this.groundMat, [0, 0, this.mound]);
+    add(new THREE.BoxGeometry(0.61, 0.03, 0.15), new THREE.MeshStandardMaterial({ color: '#f3f0e6', roughness: 0.7 }), [0, 0.256, this.mound + 0.05]);
     // bases
     for (const k of ['first', 'second', 'third']) {
       const [x, z] = this.bases[k];
@@ -308,111 +263,124 @@ export class Park {
     }
   }
 
-  // Tiered seating along a path. tiers: {inset, depth, h0, rise}
+  // Tiered seating along a path. tiers: {inset, depth, h0, rise}. Upper decks get an LED ribbon on the front edge, a glass
+  // rail, and a lit concourse behind the seats below; aisles with steps cut the rows into sections.
   tieredStand(path, tiers, { canopy = null, crowd = 0.86, seed = 1 } = {}) {
     const n = pathNormals(path);
     const rand = seeded(seed);
-    const rakeGeos = [], fasciaGeos = [], backGeos = [];
+    const G = { rake: [], front: [], ribbon: [], rail: [], capRail: [], under: [], hall: [], aisle: [] };
     const people = [];
-    for (const t of tiers) {
+    // distance along the path, so aisles line up on every deck
+    const AISLE = 12.5, AW = 0.75;
+    const rowSpots = (d, step) => { let s = 0, last = null; const out = []; for (const p of resample(offset(path, n, d), step)) { if (last) s += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p; out.push([...p, s]); } return out; };
+    tiers.forEach((t, ti) => {
+      const next = tiers[ti + 1];
       const inner = offset(path, n, t.inset), outer = offset(path, n, t.inset + t.depth);
-      rakeGeos.push(strip(inner, t.h0, outer, t.h0 + t.rise, 0.5, 0.5));
-      const below = offset(path, n, t.inset - 0.05);
-      fasciaGeos.push(strip(below, t.h0 - (t.fascia ?? 3), below, t.h0 + 1.0, 1 / 2.2, 1 / 2.2));
-      backGeos.push(strip(outer, t.h0 + t.rise - 0.5, outer, t.h0 + t.rise + 3.2, 1 / 2.2, 1 / 2.2));
-      const rows = Math.floor(t.depth / 0.92);
+      // seats: brightness drops toward the back where the deck above shades them
+      const lightAt = (d) => (next ? 1 - 0.62 * THREE.MathUtils.smoothstep(d, next.inset - 1.5, next.inset + 5) : canopy ? 1 - 0.3 * THREE.MathUtils.smoothstep(d, canopy.inset, canopy.inset + canopy.depth) : 1);
+      const rows = Math.floor(t.depth / 0.92), slope = Math.hypot(t.depth, t.rise);
+      const BANDS = 5;
+      for (let b = 0; b < BANDS; b++) {
+        const u0 = b / BANDS, u1 = (b + 1) / BANDS, d0 = t.inset + t.depth * u0, d1 = t.inset + t.depth * u1;
+        const g = strip(offset(path, n, d0), t.h0 + t.rise * u0, offset(path, n, d1), t.h0 + t.rise * u1, 1 / 2.48, 1);
+        const uv = g.attributes.uv, cc = new Float32Array(uv.count * 3);
+        for (let i = 0; i < uv.count; i++) { uv.setY(i, rows * (i % 2 ? u1 : u0)); cc.fill(lightAt(i % 2 ? d1 : d0), i * 3, i * 3 + 3); }
+        g.setAttribute('color', new THREE.BufferAttribute(cc, 3)); G.rake.push(g);
+      }
+      void slope;
+      const lip = offset(path, n, t.inset - 0.08);
+      if (ti === 0) G.front.push(strip(lip, t.h0 - (t.fascia ?? 3), lip, t.h0 + 0.9, 1 / 2.2, 1 / 2.2));
+      else {
+        G.ribbon.push(strip(lip, t.h0 - 1.15, lip, t.h0 + 0.1, -1 / 30, 1 / 1.25));
+        const rl = offset(path, n, t.inset - 0.02);
+        G.rail.push(strip(rl, t.h0 + 0.1, rl, t.h0 + 1.0)); G.capRail.push(strip(offset(path, n, t.inset - 0.1), t.h0 + 1.0, offset(path, n, t.inset + 0.06), t.h0 + 1.05));
+        G.under.push(strip(lip, t.h0 - 1.15, offset(path, n, tiers[ti - 1].inset + tiers[ti - 1].depth + 2.5), t.h0 - 0.7));
+      }
+      // concourse behind the top row
+      const top = t.h0 + t.rise, hallTop = next ? next.h0 - 0.6 : top + 3.4, back = offset(path, n, t.inset + t.depth + (next ? 1.6 : 0));
+      const hg = strip(back, top - 0.4, back, hallTop, 1 / 11, 1 / (hallTop - top + 0.4));
+      G.hall.push(hg);
+      if (next) G.under.push(strip(outer, top, back, top));
+      // aisle steps
+      let s = AISLE * 0.5;
+      const inS = resample(inner, 0.25), len = inS.length * 0.25;
+      for (; s < len - 2; s += AISLE) {
+        const f = s / len, at = (d, ds) => { const p = resample(offset(path, n, d), 0.25); const k = Math.min(p.length - 1, Math.max(0, Math.round(f * (p.length - 1)))); const [x, z, yaw] = p[k]; return [x + Math.sin(yaw) * ds, z + Math.cos(yaw) * ds]; };
+        const a = at(t.inset, -AW / 2 - 0.2), b2 = at(t.inset, AW / 2 + 0.2), c = at(t.inset + t.depth, -AW / 2 - 0.2), e = at(t.inset + t.depth, AW / 2 + 0.2);
+        const g = new THREE.BufferGeometry(), y0 = t.h0 + 0.06, y1 = t.h0 + t.rise + 0.06;
+        g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], y0, a[1], b2[0], y0, b2[1], c[0], y1, c[1], e[0], y1, e[1]], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, rows * 2, 1, rows * 2], 2));
+        const l0 = lightAt(t.inset), l1 = lightAt(t.inset + t.depth);
+        g.setAttribute('color', new THREE.Float32BufferAttribute([l0, l0, l0, l0, l0, l0, l1, l1, l1, l1, l1, l1], 3));
+        g.setIndex([0, 2, 1, 1, 2, 3]); g.computeVertexNormals(); G.aisle.push(g);
+      }
       for (let r = 0; r < rows; r++) {
-        const d = t.inset + (r + 0.6) * (t.depth / rows);
-        const y = t.h0 + t.rise * ((r + 0.6) / rows);
-        for (const [x, z, yaw] of resample(offset(path, n, d), 0.62)) {
-          if (rand() > crowd) continue;
-          people.push([x, y, z, yaw, rand()]);
+        const d = t.inset + (r + 0.6) * (t.depth / rows), y = t.h0 + t.rise * ((r + 0.6) / rows) - 0.25;
+        const spots = rowSpots(d, 0.62), L = spots.length ? spots[spots.length - 1][3] : 1;
+        const sectionFill = [];
+        for (const [x, z, yaw, s0] of spots) {
+          const u = (s0 / L) * len, k = Math.floor((u - AISLE * 0.5) / AISLE), off = ((u - AISLE * 0.5) % AISLE + AISLE) % AISLE;
+          if (off < AW * 0.95 || off > AISLE - AW * 0.95) continue;
+          if (sectionFill[k + 1] === undefined) sectionFill[k + 1] = crowd - 0.06 + (Math.sin(k * 12.9 + ti * 4.1 + seed) * 0.5) * 0.16 - (r / rows) * 0.1;
+          if (rand() > sectionFill[k + 1]) continue;
+          people.push([x, y, z, yaw, lightAt(d)]);
         }
       }
-    }
-    const rake = new THREE.Mesh(mergeGeometries(rakeGeos), this.m.seat);
-    const fascia = new THREE.Mesh(mergeGeometries(fasciaGeos), this.m.brick);
-    const back = new THREE.Mesh(mergeGeometries(backGeos), this.m.stone);
-    for (const m of [rake, fascia, back]) { m.material.side = THREE.DoubleSide; this.root.add(m); }
-    this.addCrowd(people, seed);
-    if (canopy) {
-      if (canopy.range) { path = path.slice(canopy.range[0], canopy.range[1] + 1); n.splice(0, n.length, ...n.slice(canopy.range[0], canopy.range[1] + 1)); }
-      const inner = offset(path, n, canopy.inset), outer = offset(path, n, canopy.inset + canopy.depth);
-      const roof = new THREE.Mesh(strip(inner, canopy.h, outer, canopy.h + canopy.lift), this.m.roof);
-      roof.material.side = THREE.DoubleSide;
-      this.root.add(roof);
-      const edge = offset(path, n, canopy.inset - 0.2);
-      const band = new THREE.Mesh(strip(edge, canopy.h - (canopy.band ?? 1.8), edge, canopy.h + 0.4), this.m.roofEdge);
-      band.material.side = THREE.DoubleSide;
-      this.root.add(band);
-      // columns
-      const colGeos = [];
-      for (const [x, z] of resample(offset(path, n, canopy.inset + canopy.depth - 2), 22)) {
-        const c = new THREE.CylinderGeometry(0.5, 0.5, canopy.h + canopy.lift, 8);
-        c.translate(x, (canopy.h + canopy.lift) / 2, z); colGeos.push(c);
-      }
-      if (colGeos.length) this.root.add(new THREE.Mesh(mergeGeometries(colGeos), this.m.steel));
-      // light banks with glow
-      for (const [x, z] of resample(offset(path, n, canopy.inset + 0.5), 9)) this.lightBank(x, canopy.h - 0.6, z);
-    }
-  }
-
-  addCrowd(people, seed) {
-    if (!people.length) return;
-    const geo = crowdGeometry();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = { value: 0 };
-      this.crowdMats.push(sh);
-      sh.vertexShader = 'uniform float uTime;\nattribute float aHead;\nattribute vec3 aSkin;\n' + sh.vertexShader.replace(
-        '#include <color_vertex>', '#include <color_vertex>\n vColor.xyz = mix(vColor.xyz, aSkin, aHead);',
-      ).replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         float ph = float(gl_InstanceID) * 1.731;
-         transformed.y += max(0.0, sin(uTime * 2.2 + ph)) * 0.035 * step(0.86, fract(ph * 0.37));`,
-      );
-    };
-    const mesh = new THREE.InstancedMesh(geo, mat, people.length);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color();
-    const rand = seeded(seed * 97);
-    const skin = new Float32Array(people.length * 3), sc = new THREE.Color();
-    people.forEach(([x, y, z, yaw], i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw + Math.PI / 2);
-      const k = 0.92 + rand() * 0.16;
-      s.set(k, k * (0.95 + rand() * 0.12), k);
-      m4.compose(new THREE.Vector3(x, y, z), q, s);
-      mesh.setMatrixAt(i, m4);
-      c.set(SHIRTS[Math.floor(rand() * SHIRTS.length)]);
-      mesh.setColorAt(i, c);
-      sc.set(FAN_SKIN[Math.floor(rand() * FAN_SKIN.length)]); skin.set([sc.r, sc.g, sc.b], i * 3);
     });
-    geo.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
-    mesh.frustumCulled = false;
-    this.root.add(mesh);
+    const put = (key, mat, cast) => { if (!G[key].length) return; const m = new THREE.Mesh(mergeGeometries(G[key]), mat); m.castShadow = !!cast; this.root.add(m); };
+    put('rake', this.m.seat); put('front', this.m.brick2); put('ribbon', this.m.ribbon); put('rail', this.m.railGlass); put('capRail', this.m.steelLight2);
+    put('under', this.m.soffit); put('hall', this.m.hall); put('aisle', this.m.steps);
+    this.addCrowd(people, seed);
+    if (canopy) this.canopy(path, n, canopy);
   }
 
-  lightBank(x, y, z) {
+  // A cantilevered roof: metal deck, deep edge beam, rafters and purlins you can see from below, and lights on the lip.
+  canopy(path, n, c) {
+    if (c.range) { path = path.slice(c.range[0], c.range[1] + 1); n = n.slice(c.range[0], c.range[1] + 1); }
+    const inner = offset(path, n, c.inset), outer = offset(path, n, c.inset + c.depth);
+    const roofY = (d) => c.h + c.lift * ((d - c.inset) / c.depth);
+    const add = (g, m) => this.root.add(new THREE.Mesh(g, m));
+    add(strip(inner, c.h + 0.9, outer, c.h + c.lift + 0.9), this.m.roof);
+    add(strip(inner, c.h + 0.35, outer, c.h + c.lift + 0.35, 1 / 3, 1 / 3), this.m.roofUnder);
+    const edge = offset(path, n, c.inset - 0.2);
+    add(strip(edge, c.h - 0.5, edge, c.h + 1.2), this.m.roofEdge);
+    const trim = offset(path, n, c.inset - 0.24);
+    add(strip(trim, c.h + 1.0, trim, c.h + 1.25), this.m.steelLight2);
+    const beams = [], cols = [];
+    const bar = (a, b, w, h) => { const l = a.distanceTo(b), g = new THREE.BoxGeometry(w, h, l); const m = new THREE.Matrix4().lookAt(a, b, new THREE.Vector3(0, 1, 0)); g.applyMatrix4(m); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); beams.push(g); };
+    const A = resample(inner, 6.5), B = resample(outer, 6.5 * (pathLen(outer) / pathLen(inner)));
+    const mid = resample(offset(path, n, c.inset + c.depth * 0.72), 6.5 * (pathLen(offset(path, n, c.inset + c.depth * 0.72)) / pathLen(inner)));
+    A.forEach(([x, z], i) => {
+      const o = B[Math.min(i, B.length - 1)], m = mid[Math.min(i, mid.length - 1)];
+      bar(new THREE.Vector3(x, c.h - 0.05, z), new THREE.Vector3(o[0], c.h + c.lift - 0.4, o[1]), 0.28, 0.7);
+      if (i % 2 === 0) { // tapered strut down to the back of the upper deck
+        const y = roofY(c.inset + c.depth * 0.72);
+        bar(new THREE.Vector3(m[0], y - 6, m[1]), new THREE.Vector3((m[0] * 0.62 + x * 0.38), y + 0.1, (m[1] * 0.62 + z * 0.38)), 0.3, 0.3);
+        const g = new THREE.CylinderGeometry(0.28, 0.34, y, 8); g.translate(m[0], y / 2, m[1]); cols.push(g);
+      }
+    });
+    for (const k of [0.12, 0.3, 0.48, 0.66, 0.84]) { const p = offset(path, n, c.inset + c.depth * k), y = roofY(c.inset + c.depth * k); const g = strip(p, y - 0.05, p, y + 0.35); beams.push(g.toNonIndexed ? g : g); }
+    add(mergeGeometries(beams.map((g) => { const x = g.index ? g.toNonIndexed() : g; return x; })), this.m.truss);
+    if (cols.length) add(mergeGeometries(cols), this.m.truss);
+    for (const [x, z] of resample(offset(path, n, c.inset + 0.5), 9)) this.lightBank(x, c.h + 2.1, z, 0.8);
+  }
+
+  addCrowd(people, seed) { addCrowd(this.root, this.renderer, people, seed); }
+  // the whole park goes up for a big call
+  cheer(amount = 1) { this.cheerLevel = amount; }
+
+  lightBank(x, y, z, scale = 1) {
     if (!this.glowMat) {
       this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: '#fff1d6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       this.lampGeo = new THREE.BoxGeometry(3.2, 1.6, 0.4);
     }
     const lamp = new THREE.Mesh(this.lampGeo, this.m.lamp);
-    lamp.position.set(x, y, z); lamp.lookAt(0, 0, -20);
+    lamp.position.set(x, y, z); lamp.scale.setScalar(scale); lamp.lookAt(0, 0, -20);
     this.root.add(lamp);
     const sp = new THREE.Sprite(this.glowMat);
-    sp.position.set(x, y, z); sp.scale.setScalar(9);
+    sp.position.set(x, y, z); sp.scale.setScalar(9 * scale);
     this.root.add(sp);
   }
-
-
-
-
-
-
-
-
-
 
   skyline() {
     const { map, em } = windowTextures();
@@ -485,7 +453,11 @@ export class Park {
 
 
   update(t) {
-    for (const sh of this.crowdMats) sh.uniforms.uTime.value = t;
+    const dt = Math.min(0.1, Math.max(0, t - (this.lastT || 0))); this.lastT = t;
+    crowdTime.value = t;
+    this.cheerLevel = Math.max(0, (this.cheerLevel || 0) - dt * 0.35);
+    crowdCheer.value += (Math.min(1, this.cheerLevel) - crowdCheer.value) * (1 - Math.exp(-7 * dt));
+    if (this.m.ribbon.map) this.m.ribbon.map.offset.x = (t * 0.025) % 1;
     for (const fn of this.updaters) fn(t);
   }
 }

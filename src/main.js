@@ -1,9 +1,9 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261216b';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261216b';
-import { Sound } from './audio.js?v=20261216b';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261216b';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261216b';
-import * as board from './board.js?v=20261216b';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261223a';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261223a';
+import { Sound } from './audio.js?v=20261223a';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261223a';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261223a';
+import * as board from './board.js?v=20261223a';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -92,7 +92,7 @@ async function loadStage(attempt = 1) {
   $('loading').style.color = '';
   $('loading').textContent = 'Building the ballpark…';
   try {
-    const { Stage } = await loadModule('./scene/stage.js?v=20261216b');
+    const { Stage } = await loadModule('./scene/stage.js?v=20261223a');
     stage = new Stage($('view'));
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
@@ -286,7 +286,7 @@ function makeCall(call) {
   const st = renderCount();
   const prev = replayState(S.inning, S.idx - 1);
   let wait = 5200;
-  if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2, call === 'S' ? 0.6 : 0); wait = 6000; }
+  if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2, call === 'S' ? 0.6 : 0); stage.cheer(); wait = 6000; }
   else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 6000; }
   // wait for the player: swap the call buttons for a big Next button
   void wait;

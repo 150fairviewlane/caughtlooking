@@ -24,113 +24,6 @@ function tex(c, { repeat = false, srgb = true, aniso = 8 } = {}) {
   return t;
 }
 
-// Fine grain multiplied over the field layout (grass blades / dirt grit).
-export function detailTexture() {
-  const S = 256;
-  const [c, g] = canvas(S);
-  const img = g.createImageData(S, S);
-  const r = seeded(7);
-  for (let i = 0; i < S * S; i++) {
-    const v = 150 + (r() - 0.5) * 70 + (r() < 0.04 ? 40 : 0);
-    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  // soft blobs for low-frequency variation
-  for (let i = 0; i < 60; i++) {
-    const x = r() * S, y = r() * S, rad = 8 + r() * 30;
-    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
-    const a = (r() - 0.5) * 0.16;
-    grd.addColorStop(0, a > 0 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${-a})`);
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grd; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-  }
-  return tex(c, { repeat: true, srgb: false });
-}
-
-export const FIELD_RECT = { x0: -95, z0: -150, size: 180 }; // world area covered by the layout map
-
-// Top-down paint job of the whole playing surface.
-export function fieldLayoutTexture({ wall, infield, colors = {} }) {
-  const S = 2048;
-  const [c, g] = canvas(S);
-  const k = S / FIELD_RECT.size;
-  g.setTransform(k, 0, 0, k, -FIELD_RECT.x0 * k, -FIELD_RECT.z0 * k); // draw in world x,z meters
-  const C = {
-    grassA: '#4e8a36', grassB: '#44802f', clay: '#b0603a', clayDark: '#9a5232', track: '#8a5236', chalk: '#f3efe4',
-    ...colors,
-  };
-  // grass base
-  g.fillStyle = C.grassA; g.fillRect(FIELD_RECT.x0, FIELD_RECT.z0, FIELD_RECT.size, FIELD_RECT.size);
-  // diamond-check mow pattern
-  g.save();
-  g.rotate(Math.PI / 4);
-  const band = 5.2;
-  for (let i = -40; i < 40; i++) {
-    for (let j = -40; j < 40; j++) {
-      if ((i + j) % 2 === 0) continue;
-      g.fillStyle = C.grassB;
-      g.fillRect(i * band, j * band, band, band);
-    }
-  }
-  g.restore();
-  // warning track along the outfield wall
-  g.strokeStyle = C.track; g.lineWidth = 9.0; g.lineJoin = 'round';
-  g.beginPath(); wall.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.stroke();
-  // infield skin (Georgia red clay)
-  const { mound, arcR, bases } = infield;
-  g.fillStyle = C.clay;
-  g.beginPath();
-  g.moveTo(0, 0);
-  const a0 = Math.atan2(-1, -1), a1 = Math.atan2(-1, 1); // directions of 3B and 1B lines in canvas space (x, z)
-  // find where arc meets the foul lines (solve |p - mound| = arcR along each line)
-  const hit = (dx, dz) => {
-    // p = t*(dx,dz); |t*d - m|^2 = R^2
-    const mz = mound;
-    const b = -2 * (dz * mz); const cc = mz * mz - arcR * arcR;
-    return (-b + Math.sqrt(b * b - 4 * cc)) / 2;
-  };
-  const s = Math.SQRT1_2;
-  const t3 = hit(-s, -s), t1 = hit(s, -s);
-  g.lineTo(-s * t3, -s * t3);
-  const ang3 = Math.atan2(-s * t3 - mound, -s * t3), ang1 = Math.atan2(-s * t1 - mound, s * t1);
-  g.arc(0, mound, arcR, ang3, ang1, false);
-  g.lineTo(0, 0);
-  g.closePath(); g.fill();
-  void a0; void a1;
-  // infield grass (shrunken diamond)
-  const ctr = [0, bases.second[1] / 2];
-  const sc = 0.925;
-  const P = [[0, 0], bases.first, bases.second, bases.third].map(([x, z]) => [ctr[0] + (x - ctr[0]) * sc, ctr[1] + (z - ctr[1]) * sc]);
-  g.fillStyle = C.grassA;
-  g.save();
-  g.beginPath(); P.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath();
-  g.clip();
-  g.fillStyle = C.grassA; g.fill();
-  g.rotate(Math.PI / 4);
-  for (let i = -20; i < 20; i++) for (let j = -20; j < 20; j++) {
-    if ((i + j) % 2 === 0) continue;
-    g.fillStyle = C.grassB; g.fillRect(i * band, j * band, band, band);
-  }
-  g.restore();
-  // base paths from home to 1B / 3B
-  g.strokeStyle = C.clay; g.lineWidth = 1.6; g.lineCap = 'butt';
-  for (const b of [bases.first, bases.third]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(b[0], b[1]); g.stroke(); }
-  // circles: home plate, mound, base cutouts
-  const circle = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fill(); };
-  circle(0, 0.6, 4.1, C.clay);
-  circle(0, mound, 2.75, C.clay);
-  for (const b of [bases.first, bases.second, bases.third]) circle(b[0], b[1], 3.2, C.clay);
-  // subtle darker raked rings
-  g.strokeStyle = 'rgba(80,30,10,0.18)'; g.lineWidth = 0.08;
-  for (let r = 1; r < 4; r += 0.35) { g.beginPath(); g.arc(0, 0.6, r, 0, Math.PI * 2); g.stroke(); }
-  for (let r = 0.6; r < 2.7; r += 0.3) { g.beginPath(); g.arc(0, mound, r, 0, Math.PI * 2); g.stroke(); }
-  // foul lines all the way to the wall
-  g.strokeStyle = C.chalk; g.lineWidth = 0.1;
-  const far = 125;
-  for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(sx * s * far, -s * far); g.stroke(); }
-  return tex(c, { aniso: 16 });
-}
-
 export function brickTexture() {
   const [c, g] = canvas(512);
   const r = seeded(11);
@@ -187,6 +80,72 @@ export function windowTextures() {
   return { map, em };
 }
 
+// One tile = four seats wide, one row deep: folded seat, back and the shadow under the row behind.
+export function seatTexture(color) {
+  const W = 256, H = 128, [c, g] = canvas(W, H), r = seeded(5);
+  g.fillStyle = '#6d6a64'; g.fillRect(0, 0, W, H);
+  const lg = g.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, 'rgba(0,0,0,.15)'); lg.addColorStop(0.7, 'rgba(0,0,0,.35)'); lg.addColorStop(1, 'rgba(0,0,0,.75)');
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 64;
+    g.globalAlpha = 1; g.fillStyle = color; g.beginPath(); g.moveTo(x + 7, 78); g.lineTo(x + 9, 16); g.quadraticCurveTo(x + 32, 6, x + 55, 16); g.lineTo(x + 57, 78); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 10, 14, 44, 6);
+    g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x + 8, 60, 48, 18);
+    g.fillStyle = color; g.fillRect(x + 9, 76, 46, 16); g.fillStyle = `rgba(255,255,255,${0.06 + r() * 0.08})`; g.fillRect(x + 9, 76, 46, 6);
+  }
+  const t = tex(c, { repeat: true, aniso: 4 }); return t;
+}
+export function stepsTexture() {
+  const [c, g] = canvas(64);
+  g.fillStyle = '#a9a398'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#6f6a62'; g.fillRect(0, 38, 64, 26); g.fillStyle = '#d9c36a'; g.fillRect(0, 34, 64, 4);
+  return tex(c, { repeat: true });
+}
+// LED ribbon board that runs along the deck fronts
+export function ribbonTexture(words = ['CAUGHT LOOKING', 'MAKE THE CALL', 'BALL OR STRIKE?']) {
+  const [c, g] = canvas(2048, 80);
+  const lg = g.createLinearGradient(0, 0, 0, 80); lg.addColorStop(0, '#0e2f45'); lg.addColorStop(1, '#0a1c2b'); g.fillStyle = lg; g.fillRect(0, 0, 2048, 80);
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  words.forEach((w, i) => {
+    const x = (i + 0.5) * (2048 / words.length);
+    g.fillStyle = i % 2 ? '#7fd8dc' : '#ffc93c'; g.font = '800 50px "Inter", Arial, sans-serif'; g.fillText(w, x, 43);
+    for (let k = -1; k <= 1; k++) { g.fillStyle = k ? '#1d6f72' : '#e5432f'; g.beginPath(); g.arc(x + 341 + k * 34, 40, 8, 0, 7); g.fill(); }
+  });
+  g.fillStyle = 'rgba(0,0,0,.22)'; for (let x = 0; x < 2048; x += 4) g.fillRect(x, 0, 1, 80);
+  g.fillStyle = '#c6ccd0'; g.fillRect(0, 0, 2048, 3); g.fillStyle = '#2a3034'; g.fillRect(0, 76, 2048, 4);
+  const t = tex(c, { repeat: true }); t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+// The lit walkway behind each seating deck: warm ceiling lights, stands, doorways, people passing.
+export function concourseTexture() {
+  const W = 512, H = 160, [c, g] = canvas(W, H), r = seeded(61);
+  const lg = g.createLinearGradient(0, 0, 0, H); lg.addColorStop(0, '#5a4630'); lg.addColorStop(0.35, '#3a3029'); lg.addColorStop(1, '#17181a'); g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) {
+    const x = i * 128, kind = i % 4;
+    g.fillStyle = ['#8a6a3e', '#20343c', '#7d3b2a', '#2c3230'][kind]; g.fillRect(x + 14, 44, 100, 92);
+    const wg = g.createLinearGradient(0, 50, 0, 130); wg.addColorStop(0, '#ffe2a8'); wg.addColorStop(1, '#a46a30');
+    g.fillStyle = kind === 1 ? '#6fa3ad' : wg; g.globalAlpha = kind === 3 ? 0.35 : 0.85; g.fillRect(x + 22, 62, 84, 44); g.globalAlpha = 1;
+    g.fillStyle = '#e8dfc8'; g.fillRect(x + 22, 48, 84, 8);
+    for (let k = 0; k < 3; k++) { const px = x + 10 + r() * 108, h = 52 + r() * 14; g.fillStyle = ['#1a1a1c', '#2d2620', '#3a4348'][k]; g.fillRect(px, H - h, 13, h); g.beginPath(); g.arc(px + 6.5, H - h - 6, 7, 0, 7); g.fill(); }
+    g.fillStyle = '#23272a'; g.fillRect(x, 0, 8, H);
+    for (const lx of [36, 92]) { const gl = g.createRadialGradient(x + lx, 14, 0, x + lx, 14, 34); gl.addColorStop(0, 'rgba(255,236,196,1)'); gl.addColorStop(0.2, 'rgba(255,214,150,.6)'); gl.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = gl; g.fillRect(x + lx - 34, 0, 68, 50); }
+  }
+  const t = tex(c, { repeat: true }); t.wrapT = THREE.ClampToEdgeWrapping; return t;
+}
+// Looking into an arch: a warm lit walkway with lamps, a far doorway and a few people.
+export function archTexture() {
+  const [c, g] = canvas(256), r = seeded(83);
+  const lg = g.createLinearGradient(0, 0, 0, 256); lg.addColorStop(0, '#6b4a2c'); lg.addColorStop(0.5, '#4a3524'); lg.addColorStop(1, '#211a16'); g.fillStyle = lg; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#33261c'; g.fillRect(36, 96, 184, 160); g.fillStyle = '#7a5630'; g.fillRect(70, 120, 116, 136); g.fillStyle = '#d6a866'; g.fillRect(92, 138, 72, 60);
+  for (const x of [64, 128, 192]) { const gl = g.createRadialGradient(x, 70, 0, x, 70, 60); gl.addColorStop(0, 'rgba(255,232,186,1)'); gl.addColorStop(0.15, 'rgba(255,206,138,.7)'); gl.addColorStop(1, 'rgba(255,180,90,0)'); g.fillStyle = gl; g.fillRect(0, 0, 256, 180); }
+  for (let k = 0; k < 7; k++) { const x = 14 + r() * 220, h = 74 + r() * 16; g.fillStyle = ['#15161a', '#2a211b', '#3b4a52', '#5b2b24', '#c9c2b2'][k % 5]; g.fillRect(x, 256 - h, 20, h); g.fillStyle = '#6b4430'; g.beginPath(); g.arc(x + 10, 256 - h - 9, 9, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(20,16,14,.85)'; g.fillRect(0, 214, 256, 5); for (let x = 0; x < 256; x += 11) g.fillRect(x, 214, 2, 42);
+  return tex(c);
+}
+export function deckTexture() {
+  const [c, g] = canvas(64);
+  for (let x = 0; x < 64; x++) { const v = 150 + Math.round(60 * Math.sin((x / 64) * Math.PI * 8)); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, 64); }
+  return tex(c, { repeat: true });
+}
+
 export function ballTexture() {
   const [c, g] = canvas(256, 128);
   g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, 256, 128);
@@ -238,48 +197,52 @@ export function foliageTexture() {
   return tex(c, { repeat: true });
 }
 
-// Big scoreboard face. Redrawn when the count changes.
+// Big video board face. Redrawn when the count changes.
 export class ScoreboardTexture {
   constructor() {
-    [this.c, this.g] = canvas(1024, 480);
-    this.texture = tex(this.c, { aniso: 4 });
-    this.draw({ balls: 0, strikes: 0, outs: 0, runs: 0, batter: '', pitcher: '', mph: null });
+    [this.c, this.g] = canvas(2048, 960);
+    this.texture = tex(this.c, { aniso: 8 });
+    this.last = { balls: 0, strikes: 0, outs: 0, runs: 0, batter: '', pitcher: '', mph: null };
+    this.draw(this.last);
+    // the display font arrives after the first paint
+    if (document.fonts && document.fonts.load) Promise.all([document.fonts.load('900 70px "Bungee"'), document.fonts.load('800 50px "Inter"')]).then(() => this.draw(this.last), () => {});
   }
   draw(s) {
-    const g = this.g, W = 1024, H = 480;
-    g.fillStyle = '#0d1418'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#16232a'; g.fillRect(14, 14, W - 28, H - 28);
-    // brand bar
-    g.fillStyle = '#fdb913'; g.fillRect(14, 14, W - 28, 96);
-    g.fillStyle = '#10181c';
-    g.font = '900 70px "Bungee", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('CAUGHT LOOKING', W / 2, 64);
-    g.textAlign = 'left';
-    g.font = '700 44px "Inter", Arial, sans-serif';
-    g.fillStyle = '#e9e4d6';
-    g.fillText(`AT BAT  ${s.batter || ''}`.toUpperCase(), 44, 160);
-    g.fillStyle = '#9fb3ba';
-    g.fillText(`PITCHING  ${s.pitcher || ''}`.toUpperCase(), 44, 214);
+    this.last = s;
+    const g = this.g, W = 2048, H = 960;
+    const box = (x, y, w, h, r, fill) => { g.fillStyle = fill; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.fill(); };
+    const text = (t, x, y, font, fill, align = 'left', max) => { g.font = font; g.fillStyle = fill; g.textAlign = align; g.fillText(t, x, y, max); };
+    const SANS = '"Inter", Arial, sans-serif', SHOW = '"Bungee", Impact, sans-serif';
+    g.textBaseline = 'middle';
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#12333a'); bg.addColorStop(1, '#081317'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    // slanted light beams across the background
+    for (let i = 0; i < 7; i++) { g.fillStyle = `rgba(90,190,195,${0.05 + (i % 3) * 0.02})`; g.beginPath(); g.moveTo(i * 340 - 160, H); g.lineTo(i * 340 + 260, 0); g.lineTo(i * 340 + 370, 0); g.lineTo(i * 340 - 50, H); g.fill(); }
+    // title bar
+    const tb = g.createLinearGradient(0, 0, 0, 180); tb.addColorStop(0, '#ffcf4a'); tb.addColorStop(1, '#f2a50c'); g.fillStyle = tb; g.fillRect(0, 0, W, 176);
+    g.fillStyle = '#10181c'; g.fillRect(0, 176, W, 10);
+    text('CAUGHT LOOKING', W / 2, 96, `900 132px ${SHOW}`, '#10181c', 'center', W - 200);
+    // names
+    const name = (label, who, y, c) => { box(56, y, 1180, 122, 18, 'rgba(4,12,15,.62)'); g.fillStyle = c; g.fillRect(56, y + 16, 10, 90); text(label, 96, y + 64, `800 40px ${SANS}`, '#8fb3ba'); text((who || '').toUpperCase(), 330, y + 65, `800 66px ${SANS}`, '#f4efe3', 'left', 880); };
+    name('AT BAT', s.batter, 226, '#fdb913'); name('PITCHING', s.pitcher, 366, '#2fa3a7');
+    // count
+    box(56, 520, 1180, 384, 24, 'rgba(4,12,15,.62)');
     const dots = (label, n, max, y, col) => {
-      g.fillStyle = '#e9e4d6'; g.font = '800 54px "Inter", Arial, sans-serif';
-      g.fillText(label, 44, y);
+      text(label, 100, y, `800 78px ${SANS}`, '#f4efe3');
       for (let i = 0; i < max; i++) {
-        g.beginPath(); g.arc(250 + i * 70, y, 24, 0, Math.PI * 2);
-        g.fillStyle = i < n ? col : '#2b3a41'; g.fill();
+        const x = 610 + i * 150;
+        if (i < n) { const gl = g.createRadialGradient(x, y, 20, x, y, 78); gl.addColorStop(0, col); gl.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 0.45; g.fillStyle = gl; g.fillRect(x - 80, y - 60, 160, 120); g.globalAlpha = 1; }
+        g.beginPath(); g.arc(x, y, 42, 0, 7); g.fillStyle = i < n ? col : '#22343b'; g.fill();
       }
     };
-    dots('BALL', s.balls, 3, 300, '#46d38a');
-    dots('STRIKE', s.strikes, 2, 370, '#fdb913');
-    dots('OUT', s.outs, 2, 440, '#e5432f');
-    g.textAlign = 'right';
-    g.fillStyle = '#e9e4d6'; g.font = '800 44px "Inter", Arial, sans-serif';
-    g.fillText('RUNS', W - 50, 290);
-    g.font = '900 150px "Bungee", Impact, sans-serif'; g.fillStyle = '#ffcf4a';
-    g.fillText(String(s.runs), W - 50, 405);
-    if (s.mph) {
-      g.font = '800 44px "Inter", Arial, sans-serif'; g.fillStyle = '#9fb3ba';
-      g.fillText(`${s.mph} MPH`, W - 260, 290);
-    }
+    dots('BALL', s.balls, 3, 592, '#46d38a'); dots('STRIKE', s.strikes, 2, 712, '#fdb913'); dots('OUT', s.outs, 2, 832, '#ff5a45');
+    // runs and pitch speed
+    box(1284, 226, 708, 400, 24, 'rgba(4,12,15,.62)');
+    text('RUNS', 1638, 284, `800 60px ${SANS}`, '#8fb3ba', 'center'); text(String(s.runs), 1638, 470, `900 290px ${SHOW}`, '#ffcf4a', 'center');
+    box(1284, 656, 708, 248, 24, 'rgba(4,12,15,.62)');
+    text('LAST PITCH', 1638, 706, `800 46px ${SANS}`, '#8fb3ba', 'center');
+    text(s.mph ? `${s.mph} MPH` : '– –', 1638, 814, `900 120px ${SHOW}`, '#f4efe3', 'center', 660);
+    // fine LED grid
+    g.fillStyle = 'rgba(0,0,0,.13)'; for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 2, H); for (let y = 0; y < H; y += 8) g.fillRect(0, y, W, 2);
     this.texture.needsUpdate = true;
   }
 }
