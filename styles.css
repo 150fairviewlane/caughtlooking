@@ -188,6 +188,8 @@ html.inapp .next-btn { bottom: calc(96px + var(--safe-b)); }
 }
 @media (min-width: 760px) {
   .feedback { left: 16px; right: auto; top: calc(132px + var(--safe-t)); transform: none; width: 400px; }
+  .banner { left: 424px; right: 8px; top: calc(156px + var(--safe-t)); } /* beside the call card, above the action */
+  .banner span { font-size: clamp(34px, 5vw, 60px); }
   @keyframes rise { from { transform: translateY(-16px); opacity: 0; } }
 }
 

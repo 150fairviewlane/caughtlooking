@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { skyDome, Look } from './look.js?v=20261223c';
-import { addTeammates, benchTime, benchLight } from './extras.js?v=20261223c';
-import { Park } from './park.js?v=20261223c';
-import { parkConfig } from './parks/index.js?v=20261223c';
-import { Pitcher, Batter, Catcher, Runners, Fielders, releaseFor, RELEASE_AT, dressAll } from './players.js?v=20261223c';
-import { loadAthlete } from './athlete.js?v=20261223c';
-import { ballTextures } from './textures.js?v=20261223c';
-import { LIGHT, phaseNow, towards } from './daylight.js?v=20261223c';
-import { UmpArm } from './umparm.js?v=20261223c';
-import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261223c';
+import { skyDome, Look } from './look.js?v=20261223d';
+import { addTeammates, benchTime, benchLight } from './extras.js?v=20261223d';
+import { Park } from './park.js?v=20261223d';
+import { parkConfig } from './parks/index.js?v=20261223d';
+import { Pitcher, Batter, Catcher, Runners, Fielders, releaseFor, RELEASE_AT, dressAll } from './players.js?v=20261223d';
+import { loadAthlete } from './athlete.js?v=20261223d';
+import { ballTextures } from './textures.js?v=20261223d';
+import { LIGHT, phaseNow, towards } from './daylight.js?v=20261223d';
+import { UmpArm } from './umparm.js?v=20261223d';
+import { BALL_R, PLATE_HALF, zoneFor } from '../daily.js?v=20261223d';
 
 const CATCH_Z = 0.3;
 
@@ -185,8 +185,8 @@ export class Stage {
     this.renderer.domElement.insertAdjacentElement('afterend', v);
   }
 
-  // the player called strike three: up comes the arm
-  punchOut() { this.arm.punch(); }
+  // the player called strike three: a different move for each out (0, 1, 2)
+  punchOut(out) { this.arm.punch(out, this.camSideTarget > 0); }
 
   // Everyone reacts to the call. result: 'strike' | 'ball' | 'k' | 'walk'; bases: who stands where afterwards;
   // over: the inning just ended. All of it is scenery and stops the moment the next pitch is asked for.
@@ -427,6 +427,7 @@ export class Stage {
     this.catcher.fig.root.position.x = -this.camSide * 0.2;
     this.catcher.home.x = -this.camSide * 0.06;
     this.arm.update(realDt);
+    const v = this.arm.view; if (v[0] || v[1] || v[2]) { this.camera.rotateY(v[0]); this.camera.rotateX(v[1]); this.camera.rotateZ(v[2]); }
     if (this.arm.kick) { this.camera.rotateZ(this.arm.kick * 0.012); this.camera.rotateX(this.arm.kick * 0.008); }
     this.replayCamera(realDt);
     if (this.debugCam) { this.camera.position.set(...this.debugCam[0]); this.camera.lookAt(...this.debugCam[1]); }

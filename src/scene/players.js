@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ease, lerp, chooser, pickFrom, play, gait, stepRate, turnTo } from './motion.js?v=20261223c';
-import { cleat } from './cleats.js?v=20261223c';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261223c';
+import { ease, lerp, chooser, pickFrom, play, gait, stepRate, turnTo } from './motion.js?v=20261223d';
+import { cleat } from './cleats.js?v=20261223d';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261223d';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();

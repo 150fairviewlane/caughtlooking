@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Figure, TEAMS, lookFor } from './players.js?v=20261223c';
+import { Figure, TEAMS, lookFor } from './players.js?v=20261223d';
 
 // Life around the edges: teammates in the dugouts and relievers in the bullpen. Real player models are posed and
 // photographed once at startup, then shown as cut-outs that always turn to the camera, so a full bench costs about as

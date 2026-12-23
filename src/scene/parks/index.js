@@ -1,5 +1,5 @@
-import { ATLANTA } from './atlanta.js?v=20261223c';
-import { BOSTON } from './boston.js?v=20261223c';
+import { ATLANTA } from './atlanta.js?v=20261223d';
+import { BOSTON } from './boston.js?v=20261223d';
 
 // Every park the game can show. Add a new park module next to atlanta.js, list it here, and add
 // it to the rotation in ../../parkday.js.
