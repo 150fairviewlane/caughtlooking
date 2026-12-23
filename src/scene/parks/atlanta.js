@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polar, S2, FT, seeded, strip, offset, pathNormals, resample, masonry } from '../park.js?v=20261223a';
-import { ScoreboardTexture, archTexture, foliageTexture } from '../textures.js?v=20261223a';
+import { polar, S2, FT, seeded, strip, offset, pathNormals, resample, masonry } from '../park.js?v=20261223b';
+import { dugouts, bullpen } from '../extras.js?v=20261223b';
+import { ScoreboardTexture, archTexture, foliageTexture } from '../textures.js?v=20261223b';
 
 // "Atlanta" park, matched to a photo of the real park from behind home plate: a three-deck grandstand with a big roof that
 // wraps from behind home into right field (with a glass club under the outfield seats), low bleachers in left field backed by
@@ -30,6 +31,8 @@ export const ATLANTA = {
     scoreboard(P);
     for (const [d, f] of [[-40, 500], [-25, 505], [-13, 500]]) lightTower(P, d, f);
     wallPanels(P);
+    dugouts(P, { from: 12, to: 31, off: 13.2 });
+    bullpen(P, at(P, -14.6, 0.9), at(P, -7.2, 0.9), { deep: 9, y: 2.15, team: 1, fence: 1.0 });
   },
 };
 
@@ -77,7 +80,7 @@ export function rightFieldStand(P) {
 // Low bleachers from the left-field corner to left-center, backed by a brick arcade with a covered terrace on top.
 export function leftFieldBleachers(P) {
   const path = [];
-  for (let d = -9; d >= -45; d -= 2) path.push(at(P, d, 0.9));
+  for (let d = -15; d >= -45; d -= 2) path.push(at(P, d, 0.9)); // the bullpen sits between here and center field
   const D = 20, F = 21, TOP = 24;
   P.tieredStand(path, [{ inset: 0, depth: D, h0: 2.6, rise: 9.5, fascia: 2.6 }], { seed: 17, crowd: 0.9 });
   const n = pathNormals(path);
@@ -107,7 +110,7 @@ export function leftFieldBleachers(P) {
   }
   P.root.add(new THREE.Mesh(mergeGeometries(ag), dark), new THREE.Mesh(mergeGeometries(ringG), trimMat));
   // covered pavilion on the arcade roof, between the left-corner upper deck and the video board, with fans under it
-  const tp = path.filter((_, i) => { const d = -9 - i * 2; return d <= -29 && d >= -37; });
+  const tp = path.filter((_, i) => { const d = -15 - i * 2; return d <= -29 && d >= -37; });
   const tn = pathNormals(tp);
   const shingle = new THREE.MeshStandardMaterial({ color: '#6e5c4a', roughness: 0.9, side: THREE.DoubleSide });
   const E = TOP + 4.6, R = TOP + 7.2;

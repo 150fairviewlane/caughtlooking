@@ -39,7 +39,7 @@ function prepare(scene) {
     shL: P.upperarm_l.clone().sub(P.spine_01), shR: P.upperarm_r.clone().sub(P.spine_01),
     upper: P.lowerarm_l.distanceTo(P.upperarm_l), lower: P.hand_l.distanceTo(P.lowerarm_l),
     hipL: P.thigh_l.clone().sub(P.pelvis), hipR: P.thigh_r.clone().sub(P.pelvis),
-    thigh: P.calf_l.distanceTo(P.thigh_l), shin: P.foot_l.distanceTo(P.calf_l),
+    ankle: P.foot_l.clone(), thigh: P.calf_l.distanceTo(P.thigh_l), shin: P.foot_l.distanceTo(P.calf_l),
   };
   // Pose the model like the Figure's rest pose (arms hanging straight down) and remember each bone's orientation there.
   const down = new THREE.Vector3(0, -1, 0);
@@ -64,7 +64,9 @@ function prepare(scene) {
   const sk = body.skeleton;
   const rest = new THREE.Matrix4().multiplyMatrices(sk.bones[0].matrixWorld, sk.boneInverses[0]);
   tailor(body, rest);
-  return { scene, fit, O, bodyMat: body.material };
+  // metres -> the model's own stored units, for growing the body a little in the shader
+  const unit = 1 / rest.getMaxScaleOnAxis();
+  return { scene, fit, O, unit, bodyMat: body.material };
 }
 
 // ---- Tailoring: turns the bare body into someone wearing a baseball uniform. ----
@@ -256,16 +258,31 @@ function outfitMaterial(base, o) {
     cJersey: col(o.jersey), cPants: col(o.pants), cSleeve: col(o.sleeve || o.trim), cSock: col(o.sock || o.trim), cShoe: col(o.shoe || '#1a1b1e'),
     cBelt: col(o.belt || '#18191b'), cSkin: col(o.skin || '#c58c64'), cHand: col(o.gloves || o.skin || '#c58c64'), cHair: col(o.hair || '#1c1510'),
     cTrim: col(o.trim || '#1d6f72'), cNum: col(o.numColor || o.trim), cNumEdge: col(o.numEdge || '#ffffff'), cStrap: col(o.strap || '#15181b'),
-    sleeveLen: { value: 0.47 }, harness: { value: o.harness ? 1 : 0 }, numFlip: { value: 1 }, stripes: { value: o.pinstripes ? 1 : 0 },
+    uSleeve: { value: new THREE.Vector2(...(o.sleeves || [0.47, 0.47])) }, uBand: { value: new THREE.Vector2(...(o.bands || [0, 0])) },
+    uPants: { value: o.longPants ? 1 : 0 }, uBeard: { value: new THREE.Vector4(...(o.beard || [0, 0, 0, 0])) }, uMane: { value: o.mane || 0 }, uBareFoot: { value: o.cleats ? 1 : 0 }, uEyeBlack: { value: o.eyeBlack ? 1 : 0 },
+    uBulk: { value: new THREE.Vector3(...(o.bulk || [0, 0, 0])) }, uUnit: { value: o.unit || 1 }, harness: { value: o.harness ? 1 : 0 }, numFlip: { value: 1 }, stripes: { value: o.pinstripes ? 1 : 0 },
     skinAvg: { value: SKIN_AVG }, folds: { value: foldTexture() }, numTex: { value: num },
   };
   m.userData.outfit = u;
-  m.customProgramCacheKey = () => 'athlete-uniform-v2';
+  m.customProgramCacheKey = () => 'athlete-uniform-v3';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    sh.vertexShader = 'attribute vec3 aRest;\nvarying vec3 vRest;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = aRest;');
+    sh.vertexShader = 'attribute vec3 aRest;\nvarying vec3 vRest; uniform vec3 uBulk; uniform float uUnit, uPants, uMane; uniform vec4 uBeard;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vRest = aRest;
+      { // build: x = belly, y = chest and arms, z = legs (metres added all round); long pants hang straight to the shoe
+        float ry = aRest.y, rx = abs(aRest.x), limb = step(0.2, rx) * step(1.28, ry), d = 0.0;
+        d += (1.0 - limb) * uBulk.x * exp(-pow((ry - 1.08) / 0.115, 2.0)) * (0.35 + 0.65 * smoothstep(-0.06, 0.09, aRest.z));
+        d += uBulk.y * mix(smoothstep(1.12, 1.3, ry) * (1.0 - smoothstep(1.45, 1.52, ry)), 1.0 - 0.8 * smoothstep(0.5, 0.66, rx), limb);
+        d += (1.0 - limb) * uBulk.z * smoothstep(0.12, 0.3, ry) * (1.0 - smoothstep(0.84, 0.95, ry));
+        d += (1.0 - limb) * uPants * (1.0 - smoothstep(0.445, 0.457, ry)) * smoothstep(0.066, 0.078, ry) * (0.013 + 0.012 * (1.0 - smoothstep(0.08, 0.24, ry)));
+        d -= (1.0 - limb) * uPants * smoothstep(0.445, 0.457, ry) * 0.019 * exp(-pow((ry - 0.53) / 0.06, 2.0));
+        float jaw = step(1.56, ry) * smoothstep(0.0, 0.03, aRest.z) * (1.0 - smoothstep(1.60, 1.63, ry));
+        d += uBeard.x * uBeard.w * jaw * 0.007;
+        d += uMane * step(1.56, ry) * (1.0 - smoothstep(1.70, 1.74, ry)) * (1.0 - smoothstep(-0.06, -0.02, aRest.z)) * 0.018;
+        transformed += normal * d * uUnit;
+      }`);
     sh.fragmentShader = `uniform vec3 cJersey, cPants, cSleeve, cSock, cShoe, cBelt, cSkin, cHand, cHair, cTrim, cNum, cNumEdge, cStrap, skinAvg;
-      uniform float sleeveLen, harness, numFlip, stripes; uniform sampler2D folds, numTex; varying vec3 vRest;
+      uniform vec2 uSleeve, uBand; uniform vec4 uBeard; uniform float uPants, uMane, uEyeBlack, uBareFoot, harness, numFlip, stripes; uniform sampler2D folds, numTex; varying vec3 vRest;
       vec3 bend(vec3 pos, vec3 nrm, vec2 dH, float face){ // tilt a normal by a height slope measured in screen space
         vec3 sx = dFdx(pos), sy = dFdy(pos), r1 = cross(sy, nrm), r2 = cross(nrm, sx); float det = dot(sx, r1) * face;
         return normalize(abs(det) * nrm - sign(det) * (dH.x * r1 + dH.y * r2)); }
@@ -276,12 +293,18 @@ function outfitMaterial(base, o) {
       vec3 p = vRest;
       float ax = abs(p.x), y = p.y;
       float arm = step(0.2, ax) * step(1.28, y), s = ax - 0.212, body = 1.0 - arm;
+      float sleeveLen = p.x > 0.0 ? uSleeve.x : uSleeve.y, band = p.x > 0.0 ? uBand.x : uBand.y, chin = step(1.565, y) * step(0.03, p.z);
       float neckY = 1.535 - 0.02 * smoothstep(0.02, 0.07, p.z) - 0.075 * smoothstep(0.02, 0.09, p.z) * max(0.0, 1.0 - ax / 0.075);
       float ringA = atan(p.x, p.z + 0.018);
-      float inShirt = y > 1.59 ? -1.0 : max(neckY - y, length(vec2(p.x, p.z + 0.035)) - 0.098); // >0 below the collar
-      bool isBelt = body > 0.5 && y > 0.951 && y < 0.989, isTorso = body > 0.5 && y >= 0.989 && inShirt > 0.0, isPants = body > 0.5 && y > 0.455 && y <= 0.951;
-      bool isSock = body > 0.5 && y > 0.082 && y <= 0.455, isShoe = body > 0.5 && y <= 0.082, isShort = arm > 0.5 && s < ${SLEEVE.toFixed(3)}, isSleeve = arm > 0.5 && s >= ${SLEEVE.toFixed(3)} && s < sleeveLen, isHand = arm > 0.5 && s > 0.475;
-      float hair = step(1.69, y) * max(step(p.z, 0.035), step(1.775, y)) * body;
+      float inShirt = y > 1.59 || chin > 0.5 ? -1.0 : max(neckY - y, length(vec2(p.x, p.z + 0.035)) - 0.098); // >0 below the collar
+      bool isBelt = body > 0.5 && y > 0.951 && y < 0.989, isTorso = body > 0.5 && y >= 0.989 && inShirt > 0.0, isPants = body > 0.5 && y > mix(0.455, 0.074, uPants) && y <= 0.951;
+      bool isSock = !isPants && body > 0.5 && y > 0.082 && y <= 0.455, isShoe = !isPants && body > 0.5 && y <= 0.082, isShort = arm > 0.5 && s < ${SLEEVE.toFixed(3)}, isSleeve = arm > 0.5 && s >= ${SLEEVE.toFixed(3)} && s < sleeveLen, isHand = arm > 0.5 && s > 0.475;
+      // hairline: temples, round the ears, down to the nape (longer hair reaches the collar)
+      float ear = 1.0 - smoothstep(0.0, 0.004, length(vec2((p.z + 0.012) * 1.25, (y - 1.675) * 0.8)) - 0.026);
+      float line0 = mix(mix(1.655, 1.575, uMane), 1.69, smoothstep(-0.045, 0.0, p.z));
+      line0 = mix(line0, 1.768 + 0.006 * cos(ax * 60.0), smoothstep(0.028, 0.05, p.z));
+      if (uBareFoot > 0.5 && y < 0.070 && body > 0.5) discard; // a modelled shoe goes here instead
+      float hair = smoothstep(line0 - 0.003, line0 + 0.003, y + (dot(diffuseColor.rgb, vec3(1.0)) - 0.6) * 0.01) * body * (1.0 - ear * step(0.066, ax)) * step(1.56, y);
       vec3 skin = diffuseColor.rgb * cSkin / skinAvg;
       float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)) / dot(skinAvg, vec3(0.3, 0.55, 0.15));
       vec3 c = skin; float cloth = 0.0, foldAmp = 0.0, shine = 0.0, ao = 1.0, relief = 0.0; vec2 fuv = vec2(0.0);
@@ -335,11 +358,11 @@ function outfitMaterial(base, o) {
       }
       else if (isPants) {
         float legA = atan(ax - 0.108, p.z + 0.04);
-        c = cPants; cloth = 1.0; weave = 1.0; fuv = vec2(legA * 0.3183 + step(0.0, p.x) * 0.37, y * 2.3); foldAmp = 0.009 + 0.012 * exp(-pow((y - 0.55) / 0.07, 2.0)) + 0.010 * exp(-pow((y - 0.84) / 0.05, 2.0));
+        c = cPants; cloth = 1.0; weave = 1.0; fuv = vec2(legA * 0.3183 + step(0.0, p.x) * 0.37, y * 2.3); foldAmp = 0.009 + (1.0 - uPants) * 0.012 * exp(-pow((y - 0.55) / 0.07, 2.0)) + uPants * 0.004 * exp(-pow((y - 0.13) / 0.06, 2.0)) + 0.010 * exp(-pow((y - 0.84) / 0.05, 2.0));
         c = mix(c, cTrim, line(legA - 1.5708, 0.055) * step(y, 0.95));             // side stripe
         c = mix(c, cPants * 0.96, 0.0);
         float pk = step(p.z, -0.05) * line(max(abs(ax - 0.085) - 0.045, abs(y - 0.878) - 0.001), 0.0015); relief -= pk * 0.0015; ao *= 1.0 - pk * 0.35; // back pockets
-        ao *= mix(0.7, 1.0, smoothstep(0.951, 0.925, y)) * mix(0.66, 1.0, smoothstep(0.0, 0.055, ax + step(0.87, y) * 0.03)) * mix(0.75, 1.0, smoothstep(0.455, 0.475, y));
+        ao *= mix(0.7, 1.0, smoothstep(0.951, 0.925, y)) * mix(0.66, 1.0, smoothstep(0.0, 0.055, ax + step(0.87, y) * 0.03)) * mix(0.75, 1.0, max(uPants, smoothstep(0.455, 0.475, y)));
       }
       else if (isSock) { c = cSock; cloth = 1.0; fuv = vec2(atan(ax - 0.113, p.z + 0.072) * 0.3183, y * 4.0); foldAmp = 0.002; ao *= mix(0.4, 1.0, smoothstep(0.455, 0.42, y)); }
       else if (isShoe) {
@@ -350,8 +373,20 @@ function outfitMaterial(base, o) {
         c = mix(c, vec3(0.8), (1.0 - side) * step(0.0, p.z) * step(p.z, 0.075) * step(0.04, y) * step(0.55, fract(p.z * 62.0)) );  // laces
         relief += step(0.024, y) * step(y, 0.028) * -0.001;
       }
+      if (arm > 0.5 && band > 0.5 && s > 0.405 && s < 0.452) { c = cTrim; cloth = 1.0; relief += 0.002; ao *= mix(0.8, 1.0, smoothstep(0.405, 0.414, s) * (1.0 - smoothstep(0.444, 0.452, s))); }
       if (isHand) { c = mix(skin, cHand, step(0.001, distance(cHand, cSkin))); }
-      if (hair > 0.5) c = cHair * (0.7 + 0.3 * lum);
+      if (body > 0.5 && y > 1.565 && y < 1.72) {
+        // beards: x = cheeks and jaw, y = chin, z = moustache, w = how thick
+        float gr = (lum - 1.0) * 0.012 + 0.0035 * sin(ringA * 160.0) * sin(y * 900.0), fz = smoothstep(0.02, 0.085, p.z), up = mix(1.668, 1.606, fz) + gr;
+        float below = (1.0 - smoothstep(up - 0.006, up + 0.006, y)) * smoothstep(-0.012, 0.004, p.z);
+        float side = below * smoothstep(0.024, 0.036, ax), chinB = below * (1.0 - smoothstep(0.030, 0.038, ax + gr)) * smoothstep(0.03, 0.05, p.z);
+        float lip = (1.0 - smoothstep(0.031, 0.037, ax + gr)) * smoothstep(1.6265, 1.6300, y - ax * 0.12 + gr * 0.4) * (1.0 - smoothstep(1.6385, 1.6425, y + ax * 0.25)) * smoothstep(0.05, 0.07, p.z);
+        float corner = smoothstep(0.021, 0.026, ax) * (1.0 - smoothstep(0.031, 0.036, ax)) * smoothstep(1.598, 1.604, y) * (1.0 - smoothstep(1.632, 1.637, y)) * smoothstep(0.05, 0.07, p.z);
+        float whisk = max(max(side * uBeard.x, chinB * uBeard.y), max(lip * uBeard.z, corner * min(uBeard.y, uBeard.z)));
+        c = mix(c, mix(cHair, skin, 0.10) * (0.75 + 0.35 * lum), whisk * uBeard.w);
+        c = mix(c, vec3(0.02), uEyeBlack * smoothstep(0.02, 0.024, ax) * (1.0 - smoothstep(0.048, 0.053, ax)) * smoothstep(1.669, 1.671, y) * (1.0 - smoothstep(1.679, 1.681, y)) * step(0.05, p.z));
+      }
+      c = mix(c, cHair * (0.7 + 0.3 * lum), hair);
       vec2 dH = vec2(0.0);
       if (foldAmp > 0.0) {
         vec2 dx = dFdx(fuv), dy = dFdy(fuv); dx.x -= floor(dx.x + 0.5); dy.x -= floor(dy.x + 0.5);
@@ -361,7 +396,7 @@ function outfitMaterial(base, o) {
       }
       vec2 dR = vec2(dFdx(relief), dFdy(relief)); dH += dR * step(max(abs(dR.x), abs(dR.y)), 0.0022);
       diffuseColor.rgb = c * ao;
-      if (cloth < 0.5 && body > 0.5 && y > 1.45 && y < 1.6) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(1.5, 1.6, y)); // neck in the collar's shade
+      if (cloth < 0.5 && body > 0.5 && chin < 0.5 && y > 1.45 && y < 1.6) diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(1.5, 1.6, y)); // neck in the collar's shade
       float vCloth = cloth, vShine = shine;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor = mix(roughnessFactor, mix(0.88, 0.42, vShine), vCloth);`).replace('#include <normal_fragment_maps>', `
       if (vCloth < 0.5) {
@@ -390,7 +425,8 @@ export class AthleteSkin {
       if (o.isSkinnedMesh) {
         o.frustumCulled = false;
         o.castShadow = true;
-        if (o.name === 'SuperHero_Male') o.material = (this.mat = outfitMaterial(proto.bodyMat, outfit));
+        if (o.name === 'SuperHero_Male') o.material = (this.mat = outfitMaterial(proto.bodyMat, { ...outfit, unit: proto.unit }));
+        else if (/brow/i.test(o.name)) { o.material = o.material.clone(); o.material.map = null; o.material.color.set(outfit.hair || '#1c1510'); }
       }
     });
     // re-shape the Figure rig to the model's proportions
@@ -404,7 +440,7 @@ export class AthleteSkin {
     J.handL.position.set(0, -fit.lower, 0); J.handR.position.set(0, -fit.lower, 0);
     J.hipL.position.copy(fit.hipL); J.hipR.position.copy(fit.hipR);
     J.knL.position.set(0, -fit.thigh, 0); J.knR.position.set(0, -fit.thigh, 0);
-    fig.armA = fit.upper; fig.armB = fit.lower;
+    fig.armA = fit.upper; fig.armB = fit.lower; this.shin = -fit.shin;
     // bones in parent-first order, with the joint that drives each
     this.list = [];
     this.inst.traverse((o) => { if (o.isBone && DRIVE[o.name]) this.list.push({ bone: o, joint: J[DRIVE[o.name]], O: O[o.name] }); });

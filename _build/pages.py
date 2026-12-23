@@ -2,7 +2,7 @@
 import json, html, os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = 'https://caughtlookinggame.com'
-V = '20261223a'
+V = '20261223b'
 UPDATED = '2026-12-08'
 CONTACT = 'hello@caughtlookinggame.com'
 
@@ -143,7 +143,8 @@ faqs = [
  ("Is there a leaderboard?", "Yes. After you finish the daily inning you’ll see what percent of players you beat, and you can add a name to the daily and weekly leaderboards. You can also sign in with X to show your handle."),
  ("Can I get a daily reminder?", "Yes. On the results screen, tap Remind me every day to add a daily calendar reminder."),
  ("What devices does it work on?", "Any modern browser on a phone, tablet or computer. It’s built for touch screens like iPhone and iPad, and it also works with a keyboard."),
- ("Is the stadium a real ballpark?", "The first park is an original design inspired by the general layout of a big-league park in Atlanta. Other cities’ parks are planned. The game uses no real team names, logos or trademarks."),
+ ("Is the stadium a real ballpark?", "The parks are original designs inspired by the general layout of big-league parks. There are two so far, an Atlanta-style park and a Boston-style park, and they take turns day by day. More cities are planned. The game uses no real team names, logos or trademarks."),
+ ("Why is it night in my game and daytime in my friend’s?", "The ballpark follows the clock on your own device, so a morning game looks like morning and a late game is played under the lights. It only changes the lighting. The pitches are the same for everyone, and the game never asks for your location."),
  ("Is Caught Looking affiliated with MLB?", "No. Caught Looking is an independent game and isn’t affiliated with or endorsed by Major League Baseball, any team or the players’ association. All players in the game are fictional."),
 ]
 faq_body = '    <h1>Caught Looking FAQ</h1>\n    <p class="lede">Answers to common questions about the daily umpire game.</p>\n' + '\n'.join(

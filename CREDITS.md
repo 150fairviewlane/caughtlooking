@@ -8,6 +8,8 @@ attribution required. We credit the authors anyway.
 | `assets/models/athlete.glb` | Rigged male body ("Superhero Male", Universal Base Characters, free Standard pack). Repacked smaller (WebP textures, meshopt). Uniforms are painted on in code. | [Quaternius](https://quaternius.com/packs/universalbasecharacters.html) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `assets/env/sky-golden.jpg` | Sky panorama, from the HDRI "Evening Road 01 (Pure Sky)". Cropped to the upper half and stored as JPEG. | [Poly Haven](https://polyhaven.com/a/evening_road_01_puresky) | [CC0 1.0](https://polyhaven.com/license) |
 | `assets/tex/grass.jpg`, `grass-n.jpg` | Turf colour + normal map, "Grass 001". Resized. | [ambientCG](https://ambientcg.com/view?id=Grass001) | [CC0 1.0](https://docs.ambientcg.com/license/) |
+| `assets/env/sky-day.jpg` | Sky panorama, from the HDRI "Kloofendal 48d Partly Cloudy (Pure Sky)". Cropped to the upper half and stored as JPEG. | [Poly Haven](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | [CC0 1.0](https://polyhaven.com/license) |
+| `assets/env/sky-morning.jpg` | Sky panorama, from the HDRI "Kloppenheim 06 (Pure Sky)". Cropped to the upper half and stored as JPEG. | [Poly Haven](https://polyhaven.com/a/kloppenheim_06_puresky) | [CC0 1.0](https://polyhaven.com/license) |
 | `assets/tex/clay.jpg`, `clay-n.jpg` | Infield clay colour + normal map, "Red Laterite Soil Stones". Resized. | [Poly Haven](https://polyhaven.com/a/red_laterite_soil_stones) | [CC0 1.0](https://polyhaven.com/license) |
 | `assets/tex/brick.jpg`, `brick-n.jpg` | Red brick colour + normal map, "Red Brick 03". Resized. | [Poly Haven](https://polyhaven.com/a/red_brick_03) | [CC0 1.0](https://polyhaven.com/license) |
 

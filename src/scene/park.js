@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   stoneTexture, glowTexture, windowTextures, seatTexture, stepsTexture, ribbonTexture, concourseTexture, deckTexture,
-} from './textures.js?v=20261223a';
+} from './textures.js?v=20261223b';
 
-import { addCrowd, crowdTime, crowdCheer } from './crowd.js?v=20261223a';
-import { groundMaterial } from './ground.js?v=20261223a';
+import { addCrowd, crowdTime, crowdCheer } from './crowd.js?v=20261223b';
+import { groundMaterial } from './ground.js?v=20261223b';
 
 export const FT = 0.3048;
 export const S2 = Math.SQRT1_2;
@@ -116,6 +116,7 @@ export class Park {
     this.root = new THREE.Group();
     scene.add(this.root);
     this.updaters = [];
+    this.bench = []; // teammates in the dugouts and bullpens (see extras.js)
     this.wall = cfg.wall;
     this.wallH = cfg.wallH;
     this.wallPts = cfg.wall.map(([d, f]) => polar(d, f));
@@ -131,6 +132,7 @@ export class Park {
     if (cfg.skyline !== false) this.skyline();
     if (cfg.trees !== false) this.trees();
     this.hills();
+    if (this.lampAt) { const all = new THREE.InstancedMesh(this.lampGeo, this.m.lamp, this.lampAt.length); this.lampAt.forEach((m, i) => all.setMatrixAt(i, m)); this.root.add(all); }
   }
 
   // wall distance (feet) at an angle from straight-away center field (degrees, - = left field)
@@ -232,7 +234,7 @@ export class Park {
     const cap = new THREE.Mesh(mergeGeometries(capGeos), this.m.cap);
     const parts = [wall, cap];
     if (brickGeos.length) {
-      const bwall = new THREE.Mesh(mergeGeometries(brickGeos), this.m.brick);
+      const bwall = new THREE.Mesh(mergeGeometries(brickGeos), this.cfg.tallWall === 'pad' ? this.m.pad : this.m.brick);
       this.worldUV(bwall.geometry, 2.2); // brick UVs: world-scale
       parts.push(bwall);
     }
@@ -299,7 +301,7 @@ export class Park {
       // concourse behind the top row
       const top = t.h0 + t.rise, hallTop = next ? next.h0 - 0.6 : top + 3.4, back = offset(path, n, t.inset + t.depth + (next ? 1.6 : 0));
       const hg = strip(back, top - 0.4, back, hallTop, 1 / 11, 1 / (hallTop - top + 0.4));
-      G.hall.push(hg);
+      if (t.hall !== false) G.hall.push(hg);
       if (next) G.under.push(strip(outer, top, back, top));
       // aisle steps
       let s = AISLE * 0.5;
@@ -320,6 +322,7 @@ export class Park {
         const sectionFill = [];
         for (const [x, z, yaw, s0] of spots) {
           const u = (s0 / L) * len, k = Math.floor((u - AISLE * 0.5) / AISLE), off = ((u - AISLE * 0.5) % AISLE + AISLE) % AISLE;
+          if (u < 0.8 || u > len - 0.8) continue; // nobody sits inside the end walls
           if (off < AW * 0.95 || off > AISLE - AW * 0.95) continue;
           if (sectionFill[k + 1] === undefined) sectionFill[k + 1] = crowd - 0.06 + (Math.sin(k * 12.9 + ti * 4.1 + seed) * 0.5) * 0.16 - (r / rows) * 0.1;
           if (rand() > sectionFill[k + 1]) continue;
@@ -369,16 +372,27 @@ export class Park {
   // the whole park goes up for a big call
   cheer(amount = 1) { this.cheerLevel = amount; }
 
+  // how brightly the park's own lights show against the sky (barely at noon, strongly at night)
+  setLamps(k, glow) {
+    const base = this.lampBase || (this.lampBase = new Map(['hall', 'soffit', 'roofUnder', 'truss', 'glass'].map((n) => [n, this.m[n].emissiveIntensity])));
+    for (const [n, v] of base) this.m[n].emissiveIntensity = v * (0.55 + 0.45 * k);
+    if (this.skyMat) this.skyMat.emissiveIntensity = 0.15 + 0.75 * k;
+    if (this.glowMat) { this.glowMat.opacity = Math.min(1, 0.15 + 0.6 * k); this.glowMat.color.set('#fff1d6').multiplyScalar(glow); for (const s of this.glows) s.scale.setScalar(s.userData.size * (0.7 + 0.35 * k)); }
+    this.hillMat.color.set('#4d6a52').multiplyScalar(k > 1.6 ? 0.08 : k > 1.2 ? 0.3 : 1); // out of reach of the stadium lights
+    this.m.lamp.color.set('#fff6e4').multiplyScalar(0.75 + 0.45 * k);
+  }
+
   lightBank(x, y, z, scale = 1) {
     if (!this.glowMat) {
       this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: '#fff1d6', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      this.glows = []; this.lampAt = [];
       this.lampGeo = new THREE.BoxGeometry(3.2, 1.6, 0.4);
     }
     const lamp = new THREE.Mesh(this.lampGeo, this.m.lamp);
-    lamp.position.set(x, y, z); lamp.scale.setScalar(scale); lamp.lookAt(0, 0, -20);
-    this.root.add(lamp);
+    lamp.position.set(x, y, z); lamp.scale.setScalar(scale); lamp.lookAt(0, 0, -20); lamp.updateMatrix();
+    this.lampAt.push(lamp.matrix.clone());
     const sp = new THREE.Sprite(this.glowMat);
-    sp.position.set(x, y, z); sp.scale.setScalar(9 * scale);
+    sp.position.set(x, y, z); sp.scale.setScalar(9 * scale); sp.userData.size = 9 * scale; this.glows.push(sp);
     this.root.add(sp);
   }
 
@@ -404,7 +418,7 @@ export class Park {
       g.translate(Math.sin(ang) * r, 0, -Math.cos(ang) * r);
       geos.push(g);
     }
-    const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.9, roughness: 0.6 });
+    const mat = (this.skyMat = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: 0.9, roughness: 0.6 }));
     this.root.add(new THREE.Mesh(mergeGeometries(geos), mat));
   }
 
@@ -447,7 +461,8 @@ export class Park {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#4d6a52', roughness: 1, side: THREE.DoubleSide }));
+    this.hillMat = new THREE.MeshStandardMaterial({ color: '#4d6a52', roughness: 1, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, this.hillMat);
     this.root.add(m);
   }
 

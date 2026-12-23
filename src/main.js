@@ -1,9 +1,10 @@
-import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261223a';
-import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261223a';
-import { Sound } from './audio.js?v=20261223a';
-import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261223a';
-import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261223a';
-import * as board from './board.js?v=20261223a';
+import { generateInning, etDateKey, inningNumber, replayState } from './daily.js?v=20261223b';
+import { parkForDay, PARK_LABELS } from './parkday.js?v=20261223b';
+import { scorePitch, summarize, CALL_WINDOW, PAR } from './scoring.js?v=20261223b';
+import { Sound } from './audio.js?v=20261223b';
+import { drawShareCard, drawLinkPreview } from './sharecard.js?v=20261223b';
+import { SHARE_LINK_URL, EMAIL_REMINDERS } from './config.js?v=20261223b';
+import * as board from './board.js?v=20261223b';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -16,6 +17,7 @@ sound.setMuted(!!store.get('cl:muted'));
 let stage = null;
 
 const today = etDateKey();
+const todaysPark = parkForDay(inningNumber(today));
 const S = {
   mode: 'daily', inning: null, idx: 0, results: [], phase: 'idle',
   crossAt: 0, timer: null, pitchToken: 0, menuOpen: false, paused: false, menuPending: false, advanceTimer: null, lastBatter: -1,
@@ -64,7 +66,7 @@ async function boot() {
   $('intro-date').textContent = new Date(today + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   $('intro-no').textContent = `Inning #${inningNumber(today)}`;
   const p = daily.pitcher;
-  $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · Atlanta-style park`;
+  $('intro-matchup').innerHTML = `On the mound: <b>#${p.number} ${p.name}</b> (${p.hand}HP) · ${PARK_LABELS[todaysPark]}-style park`;
   syncSoundBtn();
   syncGuide();
   syncFraming();
@@ -92,8 +94,8 @@ async function loadStage(attempt = 1) {
   $('loading').style.color = '';
   $('loading').textContent = 'Building the ballpark…';
   try {
-    const { Stage } = await loadModule('./scene/stage.js?v=20261223a');
-    stage = new Stage($('view'));
+    const { Stage } = await loadModule('./scene/stage.js?v=20261223b');
+    stage = new Stage($('view'), { park: todaysPark });
     stage.on('cross', onCross);
     stage.on('catch', () => sound.pop());
     let last = performance.now();
@@ -211,7 +213,7 @@ function quitInning() {
   S.pitchToken++;
   clearTimeout(S.timer);
   S.phase = 'idle';
-  if (stage) stage.endPitch();
+  if (stage) { stage.endPitch(); stage.setRunners([null, null, null]); }
   for (const id of ['hud', 'controls', 'feedback', 'banner', 'btn-next', 'btn-replay']) hide(id);
   show('intro');
   syncFraming();
@@ -222,6 +224,7 @@ function startGame(mode) {
   sound.init();
   sound.unlockVoice();
   S.mode = mode;
+  stage.syncClock(); // the park is lit for the time on the player's own clock
   S.phase = 'starting'; S.menuPending = false; S.paused = false; S.pitchToken++;
   const key = mode === 'daily' ? today : 'practice-' + Date.now();
   S.inning = generateInning(key);
@@ -257,9 +260,18 @@ function nextPitch() {
     delay = 1300;
   }
   renderCount();
+  stage.setRunners(runnersAt(S.idx));
   S.phase = 'delivery';
   const token = ++S.pitchToken;
   setTimeout(() => { if (S.phase === 'delivery' && token === S.pitchToken) stage.throwPitch(p); }, delay);
+}
+
+// Who is standing on first, second and third before pitch `idx` (everyone on base got there by a walk).
+function runnersAt(idx) {
+  const { pitches, batters } = S.inning, on = replayState(S.inning, idx).bases, walked = [];
+  let last = -1;
+  for (let i = 0; i < idx; i++) { const p = pitches[i], done = i + 1 >= pitches.length || pitches[i + 1].batter !== p.batter; if (done && p.batter !== last) { last = p.batter; if (batters[p.batter].outcome === 'BB') walked.unshift(batters[p.batter]); } }
+  return on.map((yes) => (yes ? walked.shift() : null));
 }
 
 function onCross() {
@@ -283,8 +295,11 @@ function makeCall(call) {
   stage.showReplay(p, call ? r.correct : null);
   showFeedback(p, call, rt, r);
   S.idx++;
+  if (call === 'S') stage.callStrike(replayState(S.inning, S.idx - 1).strikes === 2);
   const st = renderCount();
   const prev = replayState(S.inning, S.idx - 1);
+  const ended = st.outs > prev.outs ? 'k' : (st.batterIndex > prev.batterIndex || st.runs > prev.runs || S.idx >= S.inning.pitches.length) ? 'walk' : null;
+  stage.afterCall({ result: ended || (p.call === 'S' ? 'strike' : 'ball'), bases: runnersAt(S.idx), over: S.idx >= S.inning.pitches.length });
   let wait = 5200;
   if (st.outs > prev.outs) { banner(p.swing ? 'STRUCK HIM OUT' : 'RUNG UP!', 'k'); sound.swell(0.35, 2, call === 'S' ? 0.6 : 0); stage.cheer(); wait = 6000; }
   else if (st.batterIndex > prev.batterIndex || st.runs > prev.runs) { banner(st.runs > prev.runs ? 'RUN SCORES' : 'BALL FOUR', 'walk'); sound.swell(0.18, 1.4); wait = 6000; }

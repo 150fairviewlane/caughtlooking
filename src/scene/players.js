@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { AthleteSkin, athleteReady } from './athlete.js?v=20261223a';
+import { ease, lerp, chooser, pickFrom, play, gait, stepRate, turnTo } from './motion.js?v=20261223b';
+import { cleat } from './cleats.js?v=20261223b';
+import { AthleteSkin, athleteReady } from './athlete.js?v=20261223b';
 
 // Every Figure made so far; they get a real body once the athlete model has loaded.
 const FIGURES = new Set();
 export function dressAll() { for (const f of FIGURES) f.dress(); }
 
-const ease = (t) => t * t * (3 - 2 * t);
-const lerp = (a, b, t) => a + (b - a) * t;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 const matCache = new Map();
@@ -208,6 +208,23 @@ function limb(r0, r1, len, bulge = 0, bulgeAt = 0.35) {
 
 export const SKIN = ['#8d5a3b', '#c58c64', '#e0ac85', '#6b4430', '#b37a55', '#f0c4a0', '#9c6644'];
 
+// What a player looks like: build, hair, beard, sleeves, pants. Worked out from their name and number, so the same player
+// looks the same on everyone's screen.
+const BUILDS = [[[0, 0, 0], 3], [[0, 0.012, 0.006], 3], [[0.03, 0.014, 0.014], 2.4], [[0.062, 0.022, 0.02], 1.5], [[-0.004, -0.005, -0.006], 2]];
+const HAIR = [['#15100d', 4], ['#2a1a10', 3], ['#4b2f1a', 2], ['#8a5f30', 1.1], ['#7a3417', 0.7], ['#b98d4e', 0.6]];
+const BEARDS = [[[0, 0, 0, 0], 3], [[1, 1, 1, 0.34], 2.6], [[1, 1, 1, 0.92], 3], [[0, 1, 1, 0.9], 1.6], [[0, 0, 1, 0.95], 0.9], [[1, 1, 0, 0.9], 0.6]];
+const SLEEVES = [[[0.47, 0.47], 2.4], [[0.15, 0.15], 4], [[0.47, 0.15], 1.2], [[0.15, 0.47], 1.2], [[0.34, 0.34], 1]];
+export function lookFor(player) {
+  const r = chooser(`${player.name || 'player'}#${player.number}`), pale = r();
+  const skin = SKIN[Math.floor(pale * SKIN.length)], dark = ['#8d5a3b', '#6b4430', '#9c6644', '#b37a55'].includes(skin);
+  let hair = pickFrom(r, HAIR); if (dark) hair = r() < 0.75 ? '#15100d' : '#2a1a10';
+  const sleeves = pickFrom(r, SLEEVES), bare = sleeves.map((q) => q < 0.4);
+  return {
+    skin, hair, bulk: pickFrom(r, BUILDS), beard: pickFrom(r, BEARDS), sleeves, bands: bare.map((b) => (b && r() < 0.45 ? 1 : 0)),
+    longPants: r() < 0.58, mane: r() < 0.24 ? 1 : 0, eyeBlack: r() < 0.3, guard: r() < 0.55, girth: 0.985 + r() * 0.05,
+  };
+}
+
 // Jointed human figure. Faces +z. Arm segments hang along -y from shoulder groups.
 export class Figure {
   constructor(opts) {
@@ -327,7 +344,9 @@ export class Figure {
   dress() {
     if (this.athlete || !athleteReady()) return;
     const o = this.opts;
-    this.athlete = new AthleteSkin(this, { jersey: o.jersey, pants: o.pants, trim: o.trim, sleeve: o.sleeve || o.trim, sock: o.sock || o.trim, skin: o.skin || '#c58c64', gloves: o.gloves, shoe: o.shoe, number: o.number, name: o.name, numColor: o.numColor, numEdge: o.numEdge, harness: o.harness, strap: o.strap, pinstripes: o.pinstripes });
+    this.athlete = new AthleteSkin(this, { jersey: o.jersey, pants: o.pants, trim: o.trim, sleeve: o.sleeve || o.trim, sock: o.sock || o.trim, skin: o.skin || '#c58c64', gloves: o.gloves, shoe: o.shoe, number: o.number, name: o.name, numColor: o.numColor, numEdge: o.numEdge, harness: o.harness, strap: o.strap, pinstripes: o.pinstripes, belt: o.belt, hair: o.hair, bulk: o.bulk, beard: o.beard, sleeves: o.sleeves, bands: o.bands, longPants: o.longPants, mane: o.mane, eyeBlack: o.eyeBlack, cleats: o.cleats });
+    if (o.cleats) for (const sd of ['L', 'R']) { const c = cleat({ ...o.cleats, side: sd === 'L' ? 1 : -1 }); c.position.y = this.athlete.shin; this.j['kn' + sd].add(c); }
+    if (o.girth) { this.body.scale.x *= o.girth; this.body.scale.z *= o.girth; o.girth = 0; }
     for (const m of this.bodyMeshes) m.visible = false;
     if (this.headgear) { this.headgear.position.set(0, o.helmet === true ? 0.0 : -0.008, 0.006); this.headgear.scale.setScalar(o.helmet === true ? 1.02 : 1.0); }
     if (this.numberMesh) { this.numberMesh.visible = false; this.athlete.setNumber(o.number, o.name, this.flip || 1); }
@@ -411,25 +430,6 @@ export function armIK(shoulder, elbow, target, pole, a = 0.3, b = 0.3) {
   elbow.rotation.set(-(Math.PI - gamma), 0, 0);
 }
 
-function sample(track, t) {
-  if (t <= track[0][0]) return track[0][1];
-  for (let i = 0; i < track.length - 1; i++) {
-    const [t0, p0] = track[i], [t1, p1] = track[i + 1];
-    if (t <= t1) return Figure.blend(p0, p1, ease((t - t0) / (t1 - t0)));
-  }
-  return track[track.length - 1][1];
-}
-
-// generic keyed vector track (for IK targets)
-function vtrack(track, t, out) {
-  if (t <= track[0][0]) return out.copy(track[0][1]);
-  for (let i = 0; i < track.length - 1; i++) {
-    const [t0, a] = track[i], [t1, b] = track[i + 1];
-    if (t <= t1) return out.lerpVectors(a, b, ease((t - t0) / (t1 - t0)));
-  }
-  return out.copy(track[track.length - 1][1]);
-}
-
 function fieldGlove(color = '#6e3a1c') {
   const g = new THREE.Group();
   const leather = mat(color, 0.55);
@@ -443,42 +443,149 @@ function fieldGlove(color = '#6e3a1c') {
 const P_SET = { shL: [-0.7, 0, -0.25], elL: [-1.7, 0, 0], shR: [-0.7, 0, 0.25], elR: [-1.7, 0, 0], torso: [0.06, 0, 0], neck: [0.05, 0, 0], hipL: [-0.05, 0, 0.06], hipR: [-0.05, 0, -0.06], knL: [0.08, 0, 0], knR: [0.08, 0, 0] };
 const P_TURN = { hips: [0, -1.1, 0], torso: [0, -0.2, 0], neck: [0, 1.1, 0], shL: [-0.5, 0, -0.2], elL: [-1.8, 0, 0], shR: [-0.6, 0, 0.2], elR: [-1.8, 0, 0], hipL: [-0.2, 0, 0.1], knL: [0.25, 0, 0], knR: [0.15, 0, 0] };
 const P_LIFT = { hips: [0, -1.4, 0], torso: [-0.05, -0.1, 0], neck: [0, 1.3, 0], shL: [-0.4, 0, -0.15], elL: [-1.9, 0, 0], shR: [-0.5, 0, 0.15], elR: [-1.9, 0, 0], hipL: [-1.55, 0, 0.1], knL: [1.7, 0, 0], hipR: [-0.1, 0, 0], knR: [0.25, 0, 0], root: [0, 0.03, 0] };
-const P_STRIDE = { hips: [0, -0.9, 0], torso: [0.05, -0.5, 0], neck: [0, 1.2, 0], shL: [-1.4, 0, -0.9], elL: [-0.4, 0, 0], shR: [0.4, 0, 1.6], elR: [-1.9, 0, 0], hipL: [-0.95, 0.2, 0.25], knL: [0.55, 0, 0], hipR: [0.35, 0, -0.1], knR: [0.7, 0, 0], root: [0.0, -0.16, 0.55] };
+const P_STRIDE = { hips: [0, -0.9, 0], torso: [0.05, -0.5, 0], neck: [0, 1.2, 0], shL: [-0.5, 0, 1.25], elL: [-0.55, 0, 0], shR: [0.1, 0, -1.0], elR: [-0.9, 0, 0], hipL: [-0.95, 0.2, 0.25], knL: [0.55, 0, 0], hipR: [0.35, 0, -0.1], knR: [0.7, 0, 0], root: [0.0, -0.16, 0.55] };
 const P_RELEASE = { hips: [0, 0.1, 0], torso: [0.55, 0.45, 0], neck: [-0.4, -0.2, 0], shL: [-0.6, 0, -0.5], elL: [-1.6, 0, 0], shR: [-2.4, 0.2, 0.35], elR: [-0.25, 0, 0], hipL: [-0.8, 0, 0.1], knL: [0.35, 0, 0], hipR: [0.6, 0, -0.1], knR: [1.0, 0, 0], root: [0, -0.24, 0.95] };
-const P_FOLLOW = { hips: [0, 0.4, 0], torso: [0.85, 0.5, 0], neck: [-0.7, -0.3, 0], shL: [-0.3, 0, -0.6], elL: [-1.8, 0, 0], shR: [-0.9, 0.4, -0.5], elR: [-0.4, 0, 0], hipL: [-0.6, 0, 0.1], knL: [0.45, 0, 0], hipR: [1.1, 0, -0.1], knR: [1.4, 0, 0], root: [0, -0.3, 1.05] };
+const P_FOLLOW = { hips: [0, 0.4, 0], torso: [0.85, 0.5, 0], neck: [-0.7, -0.3, 0], shL: [-0.3, 0, -0.6], elL: [-1.8, 0, 0], shR: [-0.95, 0.4, 0.55], elR: [-0.4, 0, 0], hipL: [-0.6, 0, 0.1], knL: [0.45, 0, 0], hipR: [1.1, 0, -0.1], knR: [1.4, 0, 0], root: [0, -0.3, 1.05] };
 const P_RECOVER = { hips: [0, 0.1, 0], torso: [0.25, 0, 0], neck: [-0.15, 0, 0], shL: [-0.5, 0, -0.3], elL: [-1.4, 0, 0], shR: [-0.1, 0, 0.15], elR: [-0.3, 0, 0], hipL: [-0.3, 0, 0.1], knL: [0.4, 0, 0], hipR: [-0.1, 0, -0.1], knR: [0.4, 0, 0], root: [0, -0.06, 0.95] };
 
 export const RELEASE_AT = 1.12; // seconds into the delivery
-const PITCH_TRACK = [[0, P_SET], [0.3, P_TURN], [0.62, P_LIFT], [0.92, P_STRIDE], [RELEASE_AT, P_RELEASE], [1.4, P_FOLLOW], [2.3, P_RECOVER]];
+// arm laid back, elbow at shoulder height, just before it comes through
+const cock = (from, to, o) => ({ ...Figure.blend(from, to, 0.45), shR: [-1.95, 0, -1.5], elR: [-1.55, 0, 0], shL: [-0.5, 0, 0.5], elL: [-1.5, 0, 0], ...o });
+const P_COCK = cock(P_STRIDE, P_RELEASE);
+const PITCH_TRACK = [[0, P_SET], [0.3, P_TURN], [0.62, P_LIFT], [0.9, P_STRIDE], [1.02, P_COCK], [RELEASE_AT, P_RELEASE], [1.4, P_FOLLOW], [2.3, P_RECOVER]];
 
 const HOME = { jersey: '#1f7376', pants: '#ece8dc', trim: '#fdb913', sleeve: '#12383b', sock: '#1d6f72', cap: '#1a6467', numColor: '#f6f2e8', numEdge: '#0f2d30', belt: '#12383b' };
 const AWAY = { jersey: '#b9bdc2', pants: '#b9bdc2', trim: '#23305f', sleeve: '#1f2a55', sock: '#23305f', cap: '#1f2a55', numColor: '#23305f', numEdge: '#f2f1ec', belt: '#1b2347' };
 
+// Each pitcher has his own way of throwing, picked from his name so he throws the same way for everybody.
+// Every delivery lets the ball go at RELEASE_AT, so reaction times never depend on who is pitching.
+// slot: where the ball leaves the hand (metres across toward the throwing arm / up), hands: path of the glove and ball.
+const edit = (p, o) => ({ ...p, ...o });
+const DELIVERY = {
+  classic: { slot: null, track: PITCH_TRACK },
+  highKick: {
+    slot: null,
+    track: [[0, P_SET], [0.26, P_TURN], [0.46, edit(P_LIFT, { hipL: [-1.5, 0, 0.1], root: [0, 0.02, 0] })],
+      [0.68, edit(P_LIFT, { hips: [0, -1.55, 0], torso: [-0.24, -0.15, 0.05], neck: [0.12, 1.4, 0], hipL: [-2.25, 0, 0.16], knL: [1.25, 0, 0], knR: [0.12, 0, 0], root: [0, 0.05, -0.05] })],
+      [0.9, edit(P_STRIDE, { torso: [-0.02, -0.55, 0], hipL: [-1.15, 0.2, 0.25], knL: [0.35, 0, 0] })], [1.02, P_COCK], [RELEASE_AT, P_RELEASE], [1.4, P_FOLLOW], [2.3, P_RECOVER]],
+  },
+  sidearm: {
+    slot: [0.92, 1.22],
+    track: [[0, P_SET], [0.3, P_TURN], [0.6, edit(P_LIFT, { hipL: [-1.15, 0, 0.1], knL: [1.5, 0, 0], torso: [0.12, -0.2, 0] })],
+      [0.9, edit(P_STRIDE, { torso: [0.32, -0.75, 0.12], shR: [0.35, 0, -0.95], elR: [-0.6, 0, 0], root: [0, -0.24, 0.6] })],
+      [1.02, cock(P_STRIDE, P_RELEASE, { torso: [0.42, -0.1, 0.32], shR: [-1.5, 0, -1.35], elR: [-1.3, 0, 0], root: [0, -0.28, 0.8] })],
+      [RELEASE_AT, edit(P_RELEASE, { torso: [0.5, 0.5, 0.42], neck: [-0.35, -0.3, -0.3], shR: [-1.45, 0.2, -0.9], elR: [-0.2, 0, 0], root: [0, -0.3, 0.95] })],
+      [1.4, edit(P_FOLLOW, { torso: [0.7, 0.95, 0.15], shR: [-1.1, 0.6, 0.7], neck: [-0.55, -0.7, 0] })], [2.3, P_RECOVER]],
+  },
+  overhead: { // old-school windup: hands go up over the head before the kick
+    slot: [0.4, 1.94], hands: [[0, 0.055, 0.235, 0.27], [0.34, 0.05, 0.72, 0.16], [0.6, 0.055, 0.3, 0.27]],
+    track: [[0, P_SET], [0.3, edit(P_SET, { torso: [-0.12, 0, 0], neck: [0.1, 0, 0], hipL: [0.12, 0, 0.06], knL: [0.2, 0, 0], root: [0, 0, -0.06] })], [0.64, P_LIFT], [0.9, P_STRIDE], [1.02, P_COCK],
+      [RELEASE_AT, edit(P_RELEASE, { torso: [0.5, 0.45, -0.24], neck: [-0.36, -0.2, 0.14] })], [1.4, edit(P_FOLLOW, { torso: [1.0, 0.45, -0.1], neck: [-0.85, -0.3, 0] })], [2.3, P_RECOVER]],
+  },
+  slideStep: { // quick to the plate: hardly any kick
+    slot: null,
+    track: [[0, edit(P_SET, { hips: [0, -1.1, 0], neck: [0.05, 1.15, 0] })], [0.52, edit(P_SET, { hips: [0, -1.15, 0], neck: [0.05, 1.2, 0], hipL: [-0.1, 0, 0.08], knL: [0.2, 0, 0], knR: [0.2, 0, 0], root: [0, -0.03, 0] })],
+      [0.74, edit(P_LIFT, { hipL: [-0.75, 0, 0.12], knL: [0.95, 0, 0], knR: [0.4, 0, 0], root: [0, -0.06, 0.1] })], [0.92, P_STRIDE], [1.02, P_COCK], [RELEASE_AT, P_RELEASE], [1.4, P_FOLLOW], [2.3, P_RECOVER]],
+  },
+  twister: { // turns his back on the plate, then uncoils
+    slot: null,
+    track: [[0, P_SET], [0.28, P_TURN], [0.62, edit(P_LIFT, { hips: [0, -2.15, 0], torso: [0.02, -0.35, 0], neck: [0.1, 0.75, 0], hipL: [-1.7, 0.1, 0.1], knL: [1.6, 0, 0] })],
+      [0.9, edit(P_STRIDE, { hips: [0, -1.05, 0], neck: [0, 1.35, 0] })], [1.02, P_COCK], [RELEASE_AT, P_RELEASE], [1.4, P_FOLLOW], [2.3, P_RECOVER]],
+  },
+};
+const STYLES = [['classic', 2], ['highKick', 2], ['sidearm', 1.7], ['overhead', 1.5], ['slideStep', 1.2], ['twister', 1.4]];
+const styleOf = (p) => pickFrom(chooser(`${p.name}~delivery`), STYLES);
+// where this pitcher's hand lets the ball go; the pitch still crosses the plate in exactly the same place and time
+export function releaseFor(pitcher, r) {
+  const slot = pitcher && DELIVERY[styleOf(pitcher)].slot;
+  return slot ? { x: Math.sign(r.x) * (slot[0] + (Math.abs(r.x) - 0.53) * 0.5), y: slot[1] + (r.y - 1.78) * 0.6, z: r.z } : r;
+}
+const P_CATCH = { torso: [0.12, 0, 0], neck: [-0.05, 0, 0], hipL: [-0.2, 0, 0.14], hipR: [-0.12, 0, -0.14], knL: [0.3, 0, 0], knR: [0.25, 0, 0], shR: [-0.35, 0, -0.1], elR: [-1.2, 0, 0], shL: [-0.7, 0, -0.25], elL: [-1.4, 0, 0], root: [0, -0.04, 0.55] };
+
+const HOME_SHOES = { upper: '#15393c', accent: '#fdb913', sole: '#eeece6' };
+const AWAY_SHOES = [{ upper: '#1b2447', accent: '#e9e7e0', sole: '#eeece6' }, { upper: '#e6e4de', accent: '#23305f', sole: '#f2f0ea' }, { upper: '#17191d', accent: '#8d97a8', sole: '#e8e6e0' }];
+
+export const TEAMS = { HOME, AWAY };
+
 export class Pitcher {
   constructor(scene, moundZ) {
     this.mirror = new THREE.Group(); scene.add(this.mirror);
-    this.fig = new Figure({ ...HOME, skin: SKIN[1], number: 34, scale: 1.04 });
-    this.fig.root.position.set(0, 0.254, moundZ + 0.1);
+    this.moundZ = moundZ;
+    this.pose = P_SET;
+    this.build({ name: '', number: 34 });
+    this.reset(true);
+  }
+  build(p) {
+    if (this.fig) { this.mirror.remove(this.fig.root); this.fig.dispose(); }
+    this.key = `${p.name}#${p.number}`;
+    this.style = DELIVERY[styleOf(p)];
+    this.fig = new Figure({ ...HOME, ...lookFor(p), number: p.number, name: p.name, scale: 1.04, cleats: HOME_SHOES });
+    this.fig.root.position.set(0, 0.254, this.moundZ + 0.1);
     this.mirror.add(this.fig.root);
     const glove = catchersMitt(); glove.scale.set(0.62, 0.74, 0.62); glove.position.set(0.0, -0.1, 0.0); glove.rotation.set(Math.PI, Math.PI * 0.5, 0); this.fig.j.handL.add(glove);
-    this.reset();
   }
-  setPitcher(p) { const f = p.hand === 'L' ? -1 : 1; this.mirror.scale.x = f; this.fig.setNumber(p.number ?? 34, p.name, f); }
-  reset() { this.t = -1; this.fig.apply(P_SET); this.together(1); }
-  start() { this.t = 0; }
-  update(dt) {
-    if (this.t < 0) { this.fig.apply(P_SET); this.together(1); return; }
+  setPitcher(p) {
+    if (this.key !== `${p.name}#${p.number}`) { this.build(p); this.reset(true); }
+    const f = p.hand === 'L' ? -1 : 1; this.mirror.scale.x = f; this.fig.setNumber(p.number ?? 34, p.name, f);
+  }
+  // back to the rubber; walks there smoothly unless told to snap
+  reset(snap) { this.t = -1; this.catchT = -1; this.from = this.pose; this.back = snap ? 1 : 0; this.close = snap ? 1 : 0; if (snap) this.show(this.style.track[0][1], 1); }
+  start(release) { this.t = 0; this.catchT = -1; this.release = release || null; this.enter = this.back < 1 ? 1 - this.back : 0; }
+  // glove up for the throw back from the catcher, which arrives in `seconds`
+  receive(seconds) { this.catchT = 0; this.catchAt = seconds; this.from = this.pose; }
+  gloveAt(out) { return this.fig.j.handL.localToWorld(out.set(0, -0.1, 0.03)); }
+  handAt(out) { return this.fig.j.handR.localToWorld(out.set(0, -0.09, 0.02)); }
+  show(pose, hands) { this.pose = pose; this.fig.apply(pose); this.together(hands); }
+  update(dt, clock = 0) {
+    if (this.t < 0) {
+      this.back = Math.min(1, this.back + dt / 0.6);
+      const k = ease(this.back), breathe = Math.sin(clock * 1.6) * 0.012, set = this.style.track[0][1];
+      const p = k < 1 ? Figure.blend(this.from, set, k) : { ...set };
+      p.torso = [p.torso[0] + breathe, p.torso[1], p.torso[2]];
+      this.close = Math.max(this.close || 0, k); this.show(p, this.close);
+      return;
+    }
     this.t += dt;
-    this.fig.apply(sample(PITCH_TRACK, this.t));
-    this.together(1 - THREE.MathUtils.smoothstep(this.t, 0.56, 0.84));
+    if (this.catchT >= 0) {
+      this.catchT += dt;
+      const k = ease(this.catchT / 0.55), up = ease((this.catchT - this.catchAt + 0.5) / 0.35) * (1 - ease((this.catchT - this.catchAt - 0.12) / 0.5));
+      this.show(Figure.blend(this.from, P_CATCH, k), 0);
+      if (up > 0) this.reach(up);
+      this.close = 0;
+      return;
+    }
+    let p = play(this.style.track, this.t);
+    if (this.enter > 0 && this.t < 0.3) p = Figure.blend(this.from, p, 1 - this.enter * (1 - ease(this.t / 0.3)));
+    this.show(p, 1 - THREE.MathUtils.smoothstep(this.t, 0.56, 0.84));
+    this.close = this.t < 0.84 ? 1 : 0;
+    this.snapToRelease();
+  }
+  reach(k) {
+    const J = this.fig.j, a = J.shL.quaternion.clone(), b = J.elL.quaternion.clone();
+    armIK(J.shL, J.elL, V(0.1, 0.42, 0.44), V(1, -0.8, 0), this.fig.armA, this.fig.armB);
+    J.shL.quaternion.copy(a.slerp(J.shL.quaternion, k)); J.elL.quaternion.copy(b.slerp(J.elL.quaternion, k));
+    this.fig.sync();
+  }
+  // the hand comes through exactly where the ball leaves it
+  snapToRelease() {
+    const t = this.t, k = this.release ? THREE.MathUtils.smoothstep(t, 1.035, RELEASE_AT - 0.008) * (1 - THREE.MathUtils.smoothstep(t, RELEASE_AT + 0.015, RELEASE_AT + 0.12)) : 0;
+    if (k <= 0) return;
+    const J = this.fig.j, w = V(this.release.x, this.release.y, this.release.z); // world space already includes the mirror
+    J.torso.worldToLocal(w);
+    const a = J.shR.quaternion.clone(), b = J.elR.quaternion.clone();
+    armIK(J.shR, J.elR, w, V(-0.8, -0.35, -0.9), this.fig.armA, this.fig.armB + 0.09);
+    J.shR.quaternion.copy(a.slerp(J.shR.quaternion, k)); J.elR.quaternion.copy(b.slerp(J.elR.quaternion, k));
+    this.fig.sync();
   }
   // ball hidden in the glove at the chest until the hands break
   together(k) {
     if (k <= 0) return;
     const J = this.fig.j, list = [J.shL, J.elL, J.shR, J.elR], was = this._was || (this._was = list.map(() => new THREE.Quaternion()));
     list.forEach((j, i) => was[i].copy(j.quaternion));
-    armIK(J.shL, J.elL, V(0.055, 0.235, 0.27), V(1, -0.7, 0), this.fig.armA, this.fig.armB);
-    armIK(J.shR, J.elR, V(-0.05, 0.215, 0.245), V(-1, -0.7, 0), this.fig.armA, this.fig.armB);
+    let h = [0.055, 0.235, 0.27];
+    if (this.style.hands && this.t > 0) { const H = this.style.hands; let i = 0; while (i < H.length - 2 && this.t > H[i + 1][0]) i++; const u = ease((this.t - H[i][0]) / (H[i + 1][0] - H[i][0])); h = [1, 2, 3].map((c) => lerp(H[i][c], H[i + 1][c], u)); }
+    armIK(J.shL, J.elL, V(h[0], h[1], h[2]), V(1, -0.7, 0), this.fig.armA, this.fig.armB);
+    armIK(J.shR, J.elR, V(h[0] - 0.105, h[1] - 0.02, h[2] - 0.025), V(-1, -0.7, 0), this.fig.armA, this.fig.armB);
     list.forEach((j, i) => { const q = j.quaternion.clone(); j.quaternion.copy(was[i]).slerp(q, k); });
     this.fig.sync();
   }
@@ -489,80 +596,215 @@ const B_STANCE = { hips: [0, 0, 0], torso: [0.3, -0.22, 0], neck: [-0.12, 1.45, 
 const B_LOAD = { ...B_STANCE, torso: [0.3, -0.42, 0], hipL: [-0.6, 0, 0.12], knL: [0.95, 0, 0], root: [0, -0.04, -0.06] };
 const B_STRIDE = { ...B_STANCE, torso: [0.28, -0.36, 0], hipL: [-0.35, 0, 0.34], knL: [0.3, 0, 0], hipR: [-0.15, 0, -0.25], knR: [0.55, 0, 0], root: [0, -0.1, 0.12] };
 const B_TAKE = { ...B_STRIDE, torso: [0.22, -0.2, 0], neck: [-0.14, 1.3, 0] };
-// swing: hips & torso fire toward the pitcher (+y rotation), back knee drives down
-const B_CONTACT = { hips: [0, 0.75, 0], torso: [0.22, 0.65, 0.06], neck: [-0.12, 0.9, 0], hipL: [-0.42, 0, 0.36], knL: [0.12, 0, 0], hipR: [-0.1, 0, -0.3], knR: [0.85, 0, 0], root: [0, -0.13, 0.14] };
-const B_FINISH = { hips: [0, 1.15, 0], torso: [0.1, 0.9, 0.12], neck: [-0.1, 0.6, 0], hipL: [-0.35, 0, 0.36], knL: [0.1, 0, 0], hipR: [0.05, 0, -0.3], knR: [1.05, 0, 0], root: [0, -0.12, 0.14] };
 
 // hand targets (torso space) and bat tip directions
 const H_STANCE = V(-0.14, 0.62, 0.17);
 const H_LOAD = V(-0.2, 0.62, 0.1);
-const H_CONTACT = V(0.0, 0.3, 0.42);
-const H_FINISH = V(0.2, 0.62, 0.06);
 const D_STANCE = V(-0.45, 0.82, -0.36).normalize();
 const D_LOAD = V(-0.55, 0.7, -0.45).normalize();
-const D_PRE = V(-0.95, 0.1, -0.3).normalize();
-const D_CONTACT = V(-0.25, 0.02, 0.97).normalize();
-const D_FINISH = V(0.35, 0.5, -0.8).normalize();
 const UP = V(0, 1, 0);
 
 // A batting-gloved fist closed around the handle. Local frame: the bat runs along +y through the
 // origin, the palm/wrist side is +z, the knuckles and wrapped fingers are on -z.
-function battingFist(color) {
-  const g = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
-  const seam = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.82), roughness: 0.8 });
-  // back of the hand / palm block that the handle passes through
-  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.088, 0.062, 3, 0.017), m);
-  palm.position.set(0.002, 0, 0.012); g.add(palm);
-  // four fingers wrapped over the front of the handle, slightly staggered like a real grip
+let _gloveBump = null;
+function gloveBump() {
+  if (_gloveBump) return _gloveBump;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0, 0, 128, 128);
+  for (let y = 4; y < 128; y += 8) for (let x = (y / 8) % 2 ? 4 : 8; x < 128; x += 8) { g.fillStyle = '#4a4a4a'; g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } // breathing holes
+  _gloveBump = new THREE.CanvasTexture(c); _gloveBump.wrapS = _gloveBump.wrapT = THREE.RepeatWrapping; _gloveBump.repeat.set(1.5, 1.5); return _gloveBump;
+}
+const kit = new Map(); // gear that looks the same on everyone is modelled once and shared
+const shared = (key, make) => { if (!kit.has(key)) kit.set(key, make()); return kit.get(key).clone(); };
+function battingFist(color, accent = '#23305f') {
+  const g = new THREE.Group(), put = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, bumpMap: gloveBump(), bumpScale: 0.5 }), dark = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.65 });
+  const grip = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.86), roughness: 0.8 });
+  put(new RoundedBoxGeometry(0.052, 0.088, 0.056, 5, 0.021), m, 0.003, 0, 0.013); // the hand the handle passes through
+  // four fingers, each curling right round the handle and back to the palm
   for (let i = 0; i < 4; i++) {
-    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0115, 0.03, 4, 10), i % 2 ? m : seam);
-    f.rotation.z = Math.PI / 2;
-    f.position.set(-0.002 + i * 0.0015, 0.031 - i * 0.0205, -0.02);
-    g.add(f);
+    const y = 0.0325 - i * 0.0212, k = [1, 1.05, 1.0, 0.88][i], R = 0.0245 * k;
+    const pts = []; for (let q = 0; q <= 9; q++) { const a = 0.35 - (q / 9) * 4.1; pts.push(new THREE.Vector3(Math.cos(a) * R * 1.12 + 0.001, y - q * 0.0004, Math.sin(a) * R - 0.004)); }
+    put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 26, 0.0108 * k, 10, false), i % 2 ? grip : m, 0, 0, 0);
+    const kn = put(new RoundedBoxGeometry(0.017, 0.0165 * k, 0.023, 3, 0.006), dark, 0.0275, y, -0.006); kn.rotation.y = 0.32; // padded knuckles
   }
-  // thumb wrapping over the top of the fingers
-  const th = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.03, 4, 10), m);
-  th.rotation.set(0.5, 0, Math.PI / 2 - 0.35);
-  th.position.set(0.016, 0.03, -0.006); g.add(th);
-  // glove cuff at the wrist
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.03, 14), seam);
-  cuff.rotation.x = Math.PI / 2; cuff.position.set(0, -0.004, 0.05); g.add(cuff);
-  for (const o of g.children) o.castShadow = true;
+  // thumb wrapping over the first two fingers
+  const th = new THREE.CatmullRomCurve3([[0.004, 0.030, 0.032], [-0.020, 0.036, 0.020], [-0.034, 0.030, -0.002], [-0.030, 0.021, -0.024], [-0.014, 0.017, -0.036]].map((p) => new THREE.Vector3(...p)));
+  put(new THREE.TubeGeometry(th, 20, 0.0112, 10, false), m, 0, 0, 0); put(new THREE.SphereGeometry(0.0112, 12, 10), m, -0.014, 0.017, -0.036);
+  // back-of-hand panel, wrist strap with its tab, and the open cuff
+  put(new RoundedBoxGeometry(0.008, 0.052, 0.032, 3, 0.003), dark, 0.0285, -0.004, 0.022);
+  const cuff = put(new THREE.CylinderGeometry(0.0285, 0.026, 0.034, 20), m, 0, -0.003, 0.052); cuff.rotation.x = Math.PI / 2;
+  const strap = put(new THREE.CylinderGeometry(0.0295, 0.0295, 0.017, 20), dark, 0, -0.003, 0.055); strap.rotation.x = Math.PI / 2;
   return g;
 }
 
+// take = the pitch goes by; the tracks run on delivery time
+const B_WATCH = [[0, B_STANCE], [0.55, B_STANCE], [0.95, B_LOAD], [1.25, B_STRIDE], [1.7, B_TAKE], [3, B_TAKE]];
+const B_UP = { torso: [0.08, -0.1, 0], neck: [-0.05, 0.9, 0], hipL: [-0.08, 0, 0.12], knL: [0.1, 0, 0], hipR: [-0.08, 0, -0.12], knR: [0.1, 0, 0], root: [0, -0.015, 0.04] };
+const B_SLUMP = { ...B_UP, torso: [0.2, -0.1, 0], neck: [0.62, 0.15, 0], root: [0, -0.03, 0.03] };
+const B_GLARE = { ...B_UP, torso: [0.1, -0.5, 0], neck: [0.02, -0.82, 0] };
+const B_SKY = { ...B_UP, torso: [-0.1, -0.05, 0], neck: [-0.62, 0.2, 0] };
+const B_GLANCE = { ...B_TAKE, torso: [0.22, -0.45, 0], neck: [0.0, -0.75, 0] };
+// bat hanging low after a strikeout, or on the shoulder while he stares at the umpire
+const H_LOW = V(0.02, 0.1, 0.3), D_LOW = V(0.35, -0.86, 0.36).normalize();
+const H_SHOULDER = V(-0.1, 0.42, 0.24), D_SHOULDER = V(-0.62, 0.62, -0.48).normalize();
+const HOME_SPOT = V(-0.98, 0, -0.22);
+
+// One hitter, from walking up to the plate to walking (or trotting) away. The stage makes a new one for every plate
+// appearance and lets the last one finish leaving on his own.
 export class Batter {
-  constructor(scene) {
+  constructor(scene, b = { hand: 'R', number: 22, height: 1.85, name: '' }, { enter = false } = {}) {
+    this.scene = scene; this.b = b;
     this.mirror = new THREE.Group(); scene.add(this.mirror);
-    this.holder = new THREE.Group(); this.mirror.add(this.holder);
-    this.t = -1; this.swing = false;
-    this.q = new THREE.Quaternion(); this.qa = new THREE.Quaternion(); this.qb = new THREE.Quaternion();
+    this.f = b.hand === 'L' ? -1 : 1; this.mirror.scale.x = this.f;
     this.h = new THREE.Vector3();
-    this.build({ hand: 'R', number: 22, height: 1.85 });
+    const r = chooser(`${b.name}~mood`); this.temper = pickFrom(r, [['slump', 3], ['glare', 3.2], ['sky', 2]]); this.glances = r() < 0.5; this.waggle = 0.7 + r() * 0.8;
+    this.build(b);
+    this.mode = 'stance'; this.t = -1; this.grip = 'two'; this.fade = 1; this.phase = 0; this.speed = 0;
+    this.pos = this.fig.root.position; this.pos.copy(HOME_SPOT); this.yaw = Math.PI / 2;
+    this.now = { P: B_STANCE, H: H_STANCE.clone(), D: D_STANCE.clone() };
+    if (enter) { this.mode = 'enter'; this.t = 0; this.pos.add(V(-1.75, 0, 0.5)); this.yaw = 1.9; this.now.P = gait(0, 0); }
+    this.update(0, 0);
   }
   build(b) {
-    if (this.fig) { this.holder.remove(this.fig.root); this.fig.dispose(); }
-    const s = (b.height + 0.03) / 1.85;
-    const skin = SKIN[(b.number * 7) % SKIN.length];
-    this.fig = new Figure({ ...AWAY, skin, helmet: true, scale: s, number: b.number, name: b.name, gloves: '#f2f2f2' });
-    this.fig.root.position.set(-0.98, 0, -0.22);
-    this.fig.root.rotation.y = Math.PI / 2;
-    this.holder.add(this.fig.root);
+    const s = (b.height + 0.03) / 1.85, look = lookFor(b);
+    this.fig = new Figure({ ...AWAY, ...look, helmet: true, scale: s, number: b.number, name: b.name, gloves: '#f2f2f2', cleats: AWAY_SHOES[b.number % AWAY_SHOES.length] });
+    this.mirror.add(this.fig.root);
+    const J = this.fig.j;
     // the model's own hands can't close around a bat convincingly, so hide them and use gloved fists
-    this.fists = [battingFist('#f2f2f2'), battingFist('#f2f2f2')];
-    for (const f of this.fists) { f.visible = false; this.fig.j.torso.add(f); }
+    this.fists = [0, 1].map(() => shared('fist', () => battingFist('#f2f2f2', AWAY.trim)));
+    for (const f of this.fists) { f.visible = false; J.torso.add(f); }
+    if (look.guard) J.elL.add(shared('guard', elbowGuard));
     this.fig.onDress = () => {
       const A = this.fig.athlete; if (!A) return;
       for (const sd of ['r', 'l']) A.bones['hand_' + sd].scale.setScalar(0.001);
       for (const f of this.fists) f.visible = true;
     };
     if (this.fig.athlete) this.fig.onDress();
-    const bat = makeBat();
-    this.bat = bat;
-    this.fig.j.torso.add(bat);
-    this.fig.apply(B_STANCE);
-    this.pose(H_STANCE, D_STANCE);
+    this.bat = shared('bat', makeBat);
+    J.torso.add(this.bat);
+    this.fig.setNumber(b.number, b.name, this.f);
+  }
+  dispose() {
+    this.scene.remove(this.mirror); this.fig.dispose();
+    this.gone = true;
+  }
+  shift(fade = 0.35) { // start a new movement from wherever he is right now
+    this.was = { P: this.now.P, H: this.now.H.clone(), D: this.now.D.clone() }; this.fade = 0; this.fadeT = fade;
+  }
+  setGrip(g) {
+    if (g === this.grip) return;
+    const J = this.fig.j; this.armWas = [J.shR, J.elR, J.shL, J.elL].map((j) => j.quaternion.clone()); this.armK = 0;
+    if (this.grip === 'none') J.torso.add(this.bat);
+    this.grip = g;
+    if (g === 'none') { this.mirror.updateMatrixWorld(true); this.mirror.attach(this.bat); this.drop = { t: 0, p: this.bat.position.clone(), q: this.bat.quaternion.clone() }; }
+  }
+  // seconds into the delivery (used by the replay, whatever he was doing before)
+  jump(t) {
+    this.mode = 'pitch'; this.t = t; this.setGrip('two'); this.armK = 1; this.fade = 1; this.speed = 0;
+    this.pos.copy(HOME_SPOT); this.yaw = Math.PI / 2;
+  }
+  start() { this.shift(0.3); if (this.mode !== 'pitch' && this.mode !== 'stance') { this.jump(0); this.fade = 1; } this.mode = 'pitch'; this.t = 0; }
+  // what he makes of the call: 'strike', 'ball', 'k' (strikeout) or 'walk'
+  react(kind) { if (this.mode === 'leave') return; this.mode = 'react'; this.kind = kind; this.t = 0; }
+  // clear the box for the next hitter
+  hurry() { if (this.mode === 'react' && this.kind === 'walk') this.setGrip('none'); if (this.mode !== 'leave') this.leave(); }
+  leave() {
+    const walk = this.kind === 'walk', f = this.f, b = 90 * 0.3048 * Math.SQRT1_2;
+    this.mode = 'leave'; this.t = 0; this.shift(0.35); this.phase = 0;
+    this.setGrip(walk ? 'none' : 'one');
+    // first base in his own (possibly mirrored) space, or off toward the dugout
+    this.path = walk ? (f > 0 ? [V(0.1, 0, -1.25), V(3.2, 0, -3.6), V(b, 0, -b)] : [V(-1.6, 0, -1.3), V(-b, 0, -b)]) : [V(-2.2, 0, -1.3), V(-14, 0, -6)];
+    this.want = walk ? 4.6 : 1.55;
+  }
+  update(dt, clock = 0) {
+    if (this.gone) return;
+    if (this.t >= 0) this.t += dt;
+    const t = this.t, T = this.tgt || (this.tgt = { P: B_STANCE, H: new THREE.Vector3(), D: new THREE.Vector3() });
+    const w = Math.sin(clock * 2.1 * this.waggle) * 0.06;
+    T.P = B_STANCE; T.H.copy(H_STANCE); T.D.copy(D_STANCE); T.D.x += w; T.D.z += w * 0.5;
+    if (this.mode === 'enter') {
+      const k = Math.min(1, t / 0.95), from = V(-2.73, 0, 0.28);
+      const u = k < 0.8 ? k * 1.12 : 1 - (1 - k) * (1 - k) * 2.6;
+      this.pos.lerpVectors(from, HOME_SPOT, Math.min(1, u)); this.yaw = lerp(1.86, Math.PI / 2, k);
+      this.phase += dt * stepRate(1.9);
+      const settle = ease((t - 0.7) / 0.5);
+      T.P = Figure.blend(gait(this.phase, 0), B_STANCE, settle);
+      T.H.lerpVectors(V(-0.02, 0.3, 0.3), H_STANCE, settle); T.D.copy(V(-0.35, 0.93, 0.1)).lerp(D_STANCE, settle);
+      if (t > 1.25) { this.mode = 'stance'; this.t = -1; this.pos.copy(HOME_SPOT); this.yaw = Math.PI / 2; }
+    } else if (this.mode === 'pitch') {
+      const k = ease((t - 0.55) / 0.4), back = ease((t - 2.6) / 0.7);
+      T.P = play(B_WATCH, t); if (back > 0) T.P = Figure.blend(T.P, B_STANCE, back);
+      T.H.lerpVectors(H_STANCE, H_LOAD, k * (1 - back)); T.D.copy(D_STANCE).lerp(D_LOAD, k * (1 - back));
+    } else if (this.mode === 'react') this.reacting(t, T);
+    else if (this.mode === 'leave') this.leaving(dt, T);
+    T.D.normalize();
+    // ease from the last movement into this one
+    const N = this.now;
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + dt / this.fadeT); const k = ease(this.fade);
+      N.P = Figure.blend(this.was.P, T.P, k); N.H.lerpVectors(this.was.H, T.H, k); N.D.copy(this.was.D).lerp(T.D, k).normalize();
+    } else { N.P = T.P; N.H.copy(T.H); N.D.copy(T.D); }
+    this.fig.root.rotation.y = this.yaw;
+    this.fig.apply(N.P);
+    if (this.grip === 'two') this.pose(N.H, N.D); else this.freeArms(dt);
+    if (this.grip === 'none') this.dropBat(dt);
+  }
+  reacting(t, T) {
+    const hold = (a, b) => { T.P = a; T.H.copy(H_LOAD); T.D.copy(D_LOAD); return b; };
+    hold(B_TAKE);
+    const to = (pose, H, D, k) => { T.P = Figure.blend(T.P, pose, k); T.H.lerp(H, k); T.D.lerp(D, k); };
+    if (this.kind === 'k') {
+      if (this.temper === 'glare') {
+        to(B_GLARE, H_SHOULDER, D_SHOULDER, ease((t - 0.18) / 0.45));
+        const shake = ease((t - 0.8) / 0.2) * (1 - ease((t - 1.7) / 0.2)); T.P.neck = [T.P.neck[0], T.P.neck[1] + Math.sin(t * 9) * 0.12 * shake, 0];
+        to(B_SLUMP, H_LOW, D_LOW, ease((t - 2.0) / 0.5)); if (t > 2.6) this.leave();
+      } else if (this.temper === 'sky') {
+        to(B_SKY, H_SHOULDER, D_SHOULDER, ease((t - 0.2) / 0.5)); to(B_SLUMP, H_LOW, D_LOW, ease((t - 1.5) / 0.5)); if (t > 2.2) this.leave();
+      } else { to(B_SLUMP, H_LOW, D_LOW, ease((t - 0.25) / 0.6)); if (t > 1.7) this.leave(); }
+    } else if (this.kind === 'walk') {
+      to(B_UP, V(-0.12, 0.2, 0.3), V(-0.6, 0.5, 0.3), ease((t - 0.15) / 0.5));
+      if (t > 0.72) this.leave();
+    } else {
+      if (this.kind === 'strike' && this.glances) { const k = ease((t - 0.25) / 0.35) * (1 - ease((t - 1.25) / 0.4)); T.P = Figure.blend(T.P, B_GLANCE, k); }
+      to(B_STANCE, H_STANCE, D_STANCE, ease((t - 1.4) / 0.7));
+      if (t > 2.4) { this.mode = 'stance'; this.t = -1; }
+    }
+  }
+  leaving(dt, T) {
+    const run = this.want > 3 ? 1 : 0;
+    this.speed += (this.want - this.speed) * (1 - Math.exp(-dt * 2.6));
+    const goal = this.path[0], dx = goal.x - this.pos.x, dz = goal.z - this.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.5 && this.path.length > 1) this.path.shift();
+    if (d < 0.5 && this.path.length === 1 && this.path[0] === goal) { this.dispose(); return; }
+    this.yaw = turnTo(this.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 6));
+    const go = this.speed * Math.max(0.15, Math.cos(turnTo(this.yaw, Math.atan2(dx, dz), 1) - this.yaw));
+    this.pos.x += Math.sin(this.yaw) * go * dt; this.pos.z += Math.cos(this.yaw) * go * dt;
+    this.phase += dt * stepRate(Math.max(0.6, this.speed));
+    T.P = gait(this.phase, run * Math.min(1, this.speed / 4));
+    if (!run) T.P.neck = [0.42, T.P.neck[1], 0]; // head down on the walk back
+  }
+  // arms swing on their own; the fists sit at the wrists and the right one may carry the bat
+  freeArms(dt) {
+    const J = this.fig.j, list = [J.shR, J.elR, J.shL, J.elL];
+    this.armK = Math.min(1, (this.armK ?? 1) + dt / 0.32);
+    if (this.armK < 1) { const k = ease(this.armK); list.forEach((j, i) => { const q = j.quaternion.clone(); j.quaternion.copy(this.armWas[i]).slerp(q, k); }); this.fig.sync(); }
+    const inv = J.torso.matrixWorld.clone().invert(), x = V(0, 0, 0), m = new THREE.Matrix4();
+    [[J.elR, J.handR, this.fists[0]], [J.elL, J.handL, this.fists[1]]].forEach(([el, hand, fist], i) => {
+      const e = el.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv), h = hand.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+      const n = e.sub(h).normalize(), y = V(0, -0.35, 0.94); y.addScaledVector(n, -y.dot(n)).normalize();
+      x.crossVectors(y, n).normalize(); m.makeBasis(x, y, n);
+      fist.quaternion.setFromRotationMatrix(m); fist.position.copy(h).addScaledVector(n, -0.045);
+      if (!i && this.grip === 'one') { this.bat.quaternion.setFromUnitVectors(UP, y); this.bat.position.copy(fist.position).addScaledVector(y, 0.03); }
+    });
+  }
+  // tossed aside on ball four: tips over and lies on the dirt
+  dropBat(dt) {
+    const D = this.drop; if (!D || D.t > 1) return;
+    D.t = Math.min(1.001, D.t + dt / 0.55); const u = Math.min(1, D.t), end = V(-1.95, 0.036, -0.5);
+    this.bat.position.lerpVectors(D.p, end, u); this.bat.position.y = lerp(D.p.y, end.y, u * u) + Math.sin(u * Math.PI) * 0.12;
+    const flat = new THREE.Quaternion().setFromUnitVectors(UP, V(-0.72, 0.0, -0.69).normalize());
+    this.bat.quaternion.copy(D.q).slerp(flat, ease(u * 1.05));
   }
   pose(hand, dir) {
     const J = this.fig.j;
@@ -605,50 +847,61 @@ export class Batter {
       f.position.copy(g);
     }
   }
-  setBatter(b) {
-    this.mirror.scale.x = b.hand === 'L' ? -1 : 1;
-    this.build(b);
-    this.fig.setNumber(b.number, b.name, b.hand === 'L' ? -1 : 1);
-    this.t = -1;
+}
+
+// Hard plastic guard some hitters strap on their front elbow
+function elbowGuard() {
+  const g = new THREE.Group(), m = gloss('#1f2a55'), s = mat('#121418', 0.8);
+  for (const [y, w, h] of [[0.055, 0.092, 0.085], [-0.05, 0.088, 0.085]]) { const p = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.03, 4, 0.013), m); p.position.set(0.012, y, -0.047); p.castShadow = true; g.add(p); const b = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.007, 6, 20), s); b.rotation.x = Math.PI / 2; b.position.y = y; g.add(b); }
+  return g;
+}
+
+// Hitters who walked, standing on (or trotting between) the bases.
+export class Runners {
+  constructor(scene, bases) {
+    this.scene = scene; this.list = [];
+    this.spots = [bases.first, bases.second, bases.third, [0, 0]].map(([x, z]) => V(x, 0, z));
   }
-  // swingAt: seconds after start when the bat should cross the plate (or null to take)
-  start(swingAt = null) { this.t = 0; this.swingAt = swingAt; }
-  update(dt, clock) {
-    if (this.t < 0) {
-      const w = Math.sin(clock * 2.1) * 0.06;
-      this.fig.apply(B_STANCE);
-      this.pose(H_STANCE, this.h.copy(D_STANCE).add(V(w, 0, w * 0.5)).normalize());
-      return;
+  lead(i) { const a = this.spots[i], b = this.spots[i + 1]; return a.clone().lerp(b, 3.1 / a.distanceTo(b)); }
+  make(b, i) {
+    const s = (b.height + 0.03) / 1.85, fig = new Figure({ ...AWAY, ...lookFor(b), helmet: true, scale: s, number: b.number, name: b.name, gloves: '#f2f2f2' });
+    this.scene.add(fig.root);
+    const r = { key: b.name, fig, base: i, pos: fig.root.position, yaw: 0, phase: 0, speed: 0, mode: 'lead', k: 1 };
+    r.pos.copy(this.lead(i)); this.face(r, true); fig.apply(R_LEAD);
+    this.list.push(r); return r;
+  }
+  face(r, snap) { const y = Math.atan2(-r.pos.x * 0.5, -18 - r.pos.z); r.yaw = snap ? y : r.yaw; return y; }
+  // who = [on first, on second, on third] as batters (or null). Anyone already out there trots up to his new base.
+  set(who) {
+    for (const r of [...this.list]) {
+      const i = who.findIndex((b) => b && b.name === r.key);
+      if (i < 0) { if (r.base < 2 || !who[2]) this.remove(r); else { r.base = 3; r.mode = 'go'; } } // forced home
+      else if (i !== r.base) { r.base = i; r.mode = 'go'; }
     }
-    this.t += dt;
-    const t = this.t;
-    if (this.swingAt == null) {
-      this.fig.apply(sample([[0, B_STANCE], [0.55, B_STANCE], [0.95, B_LOAD], [1.25, B_STRIDE], [1.7, B_TAKE], [3, B_TAKE]], t));
-      const k = THREE.MathUtils.clamp((t - 0.55) / 0.4, 0, 1);
-      this.pose(this.h.lerpVectors(H_STANCE, H_LOAD, ease(k)), D_STANCE.clone().lerp(D_LOAD, ease(k)).normalize());
-      return;
-    }
-    // swing timeline anchored on contact time C
-    const C = this.swingAt;
-    const keys = [[0, B_STANCE], [0.55, B_STANCE], [0.95, B_LOAD], [C - 0.16, B_STRIDE], [C, B_CONTACT], [C + 0.22, B_FINISH], [C + 1.6, B_FINISH]];
-    this.fig.apply(sample(keys, t));
-    const hk = [[0, H_STANCE], [0.95, H_LOAD], [C - 0.16, H_LOAD], [C, H_CONTACT], [C + 0.22, H_FINISH], [9, H_FINISH]];
-    vtrack(hk, t, this.h);
-    const hand = this.h.clone();
-    const dk = [[0, D_STANCE], [0.95, D_LOAD], [C - 0.16, D_LOAD], [C - 0.07, D_PRE], [C, D_CONTACT], [C + 0.22, D_FINISH], [9, D_FINISH]];
-    let dir = dk[dk.length - 1][1];
-    for (let i = 0; i < dk.length - 1; i++) {
-      if (t <= dk[i + 1][0]) {
-        const u = THREE.MathUtils.clamp((t - dk[i][0]) / (dk[i + 1][0] - dk[i][0]), 0, 1);
-        this.qa.setFromUnitVectors(UP, dk[i][1]); this.qb.setFromUnitVectors(UP, dk[i + 1][1]);
-        this.q.slerpQuaternions(this.qa, this.qb, ease(u));
-        dir = UP.clone().applyQuaternion(this.q);
-        break;
+    who.forEach((b, i) => { if (b && !this.list.some((r) => r.key === b.name)) this.make(b, i); });
+  }
+  remove(r) { this.scene.remove(r.fig.root); r.fig.dispose(); this.list = this.list.filter((q) => q !== r); }
+  clear() { for (const r of [...this.list]) this.remove(r); }
+  update(dt) {
+    for (const r of [...this.list]) {
+      if (r.mode === 'lead') continue; // standing still costs nothing
+      if (r.mode === 'go') {
+        const goal = r.base === 3 ? this.spots[3] : this.lead(r.base), via = r.base === 3 ? goal : this.spots[r.base];
+        const aim = r.touched ? goal : via, dx = aim.x - r.pos.x, dz = aim.z - r.pos.z, d = Math.hypot(dx, dz);
+        r.speed += ((r.touched ? 2 : 4.8) - r.speed) * (1 - Math.exp(-dt * 2.5));
+        r.yaw = turnTo(r.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 7));
+        const step = Math.min(d, r.speed * dt); if (d > 1e-4) { r.pos.x += (dx / d) * step; r.pos.z += (dz / d) * step; }
+        r.phase += dt * stepRate(Math.max(1, r.speed));
+        r.last = gait(r.phase, Math.min(1, r.speed / 4)); r.fig.root.rotation.y = r.yaw; r.fig.apply(r.last);
+        if (d < 0.25) { if (r.base === 3) { this.remove(r); continue; } if (!r.touched) r.touched = true; else { r.touched = false; r.mode = 'settle'; r.k = 0; } }
+      } else { // settle into the lead
+        r.k = Math.min(1, r.k + dt / 0.5); r.yaw = turnTo(r.yaw, this.face(r), 1 - Math.exp(-dt * 8));
+        r.fig.root.rotation.y = r.yaw; r.fig.apply(Figure.blend(r.last, R_LEAD, ease(r.k))); if (r.k >= 1) r.mode = 'lead';
       }
     }
-    this.pose(hand, dir);
   }
 }
+const R_LEAD = { hips: [0.1, 0, 0], torso: [0.5, 0, 0], neck: [-0.45, 0, 0], hipL: [-0.6, 0, 0.34], knL: [0.85, 0, 0], hipR: [-0.6, 0, -0.34], knR: [0.85, 0, 0], shL: [-0.55, 0, -0.35], elL: [-0.8, 0, 0], shR: [-0.55, 0, 0.35], elR: [-0.8, 0, 0], root: [0, -0.17, 0] };
 
 // ---- Catcher's mitt: thick padded leather with laced rim ----
 function leatherTexture() {
@@ -758,7 +1011,7 @@ export function catchersMitt() {
 export class Catcher {
   constructor(scene) {
     this.scene = scene;
-    this.fig = new Figure({ ...HOME, harness: true, skin: SKIN[0], helmet: 'none', scale: 1.0, number: 8 });
+    this.fig = new Figure({ ...HOME, ...lookFor({ name: 'home catcher', number: 8 }), sleeves: [0.47, 0.15], bands: [0, 1], bulk: [0.03, 0.014, 0.014], longPants: false, cleats: HOME_SHOES, harness: true, helmet: 'none', scale: 1.0, number: 8 });
     this.fig.root.position.set(0, 0, 0.98);
     this.fig.root.rotation.y = Math.PI;
     scene.add(this.fig.root);
@@ -793,6 +1046,25 @@ export class Catcher {
   }
   // pitch framing: after the catch, slide the mitt (and ball) by a small offset and hold it there
   frame(dx, dy) { this.target.x += dx; this.target.y += dy; this.speed = 11; }
+  // take the ball out of the mitt and throw it; done(position) runs the moment it leaves his hand
+  throwBall(done) { this.th = 0; this.onThrow = done; }
+  stopThrow() { this.th = -1; this.onThrow = null; }
+  get ballInHand() { return this.th > 0.32 && !!this.onThrow; }
+  handAt(out) { return this.fig.j.handR.localToWorld(out.set(0, -0.09, 0.02)); }
+  throwArm(dt) {
+    if (!(this.th >= 0)) return;
+    this.th += dt;
+    const t = this.th, J = this.fig.j, head = J.headG.getWorldPosition(new THREE.Vector3());
+    const at = (x, y, z) => head.clone().add(V(x, y, z));
+    const keys = [[0, at(0.3, -0.5, -0.1)], [0.32, this.mitt.position.clone().add(V(0.07, 0.02, -0.03))], [0.66, at(0.4, 0.1, 0.22)], [0.8, at(0.14, 0.24, -0.56)], [1.0, at(-0.06, -0.35, -0.5)], [1.5, at(0.3, -0.5, -0.1)]];
+    let i = 0; while (i < keys.length - 2 && t > keys[i + 1][0]) i++;
+    const w = keys[i][1].lerp(keys[i + 1][1], ease((t - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))), k = ease(t / 0.25) * (1 - ease((t - 1.15) / 0.35));
+    const a = J.shR.quaternion.clone(), b = J.elR.quaternion.clone();
+    J.torso.worldToLocal(w); armIK(J.shR, J.elR, w, V(-1, -0.35, -0.5), this.fig.armA, this.fig.armB);
+    J.shR.quaternion.copy(a.slerp(J.shR.quaternion, k)); J.elR.quaternion.copy(b.slerp(J.elR.quaternion, k));
+    if (t >= 0.78 && this.onThrow) { const f = this.onThrow; this.onThrow = null; this.fig.root.updateMatrixWorld(true); f(this.handAt(new THREE.Vector3())); }
+    if (t > 1.5) this.th = -1;
+  }
   relax() { this.target.copy(this.home); this.speed = 3; this.rollTarget = 0; this.bodyTarget = { y: 0, x: 0 }; }
   update(dt) {
     const k = 1 - Math.exp(-(this.speed || 6) * dt);
@@ -815,6 +1087,10 @@ export class Catcher {
     this.bodyY = (this.bodyY || 0) + (bt.y - (this.bodyY || 0)) * bk;
     this.bodyX = (this.bodyX || 0) + (bt.x - (this.bodyX || 0)) * bk;
     this.fig.body.position.set(-this.bodyX, this.crouch.root[1] + this.bodyY, 0); // root is turned to face the pitcher, so x is mirrored
+    const up = this.th >= 0 ? ease(this.th / 0.5) * (1 - ease((this.th - 1.05) / 0.45)) : 0, turn = this.th >= 0 ? -0.5 * ease((this.th - 0.3) / 0.3) * (1 - ease((this.th - 0.66) / 0.14)) + 0.3 * ease((this.th - 0.66) / 0.14) * (1 - ease((this.th - 1.0) / 0.4)) : 0;
+    this.fig.body.position.y += up * 0.13; // comes up out of the crouch to throw
+    this.fig.j.torso.rotation.y = turn; this.fig.j.neck.rotation.y = -turn * 0.8;
+    this.fig.j.shR.rotation.set(...this.crouch.shR); this.fig.j.elR.rotation.set(...this.crouch.elR);
     this.fig.j.torso.rotation.x = this.crouch.torso[0] - this.bodyY * 1.3;
     this.fig.j.neck.rotation.x = this.crouch.neck[0] + this.bodyY * 0.8;
     // reach the glove hand (left) toward the mitt
@@ -856,29 +1132,43 @@ export class Catcher {
     } else this.shortBy = 0;
     J.torso.worldToLocal(this.local);
     armIK(J.shL, J.elL, this.local, V(1, -0.6, -0.2), this.fig.armA, this.fig.armB);
+    this.throwArm(dt);
     this.fig.sync();
   }
 }
 
-// Fielders standing around in ready position
-export function fielders(scene, bases) {
-  const spots = [
-    [bases.first[0] - 2.5, bases.first[1] - 4], [7.5, -33], [-7.5, -33], [bases.third[0] + 2.5, bases.third[1] - 4],
-    [-30, -78], [0, -95], [30, -80],
-  ];
-  const ready = { hips: [0.1, 0, 0], torso: [0.38, 0, 0], neck: [-0.38, 0, 0], hipL: [-0.45, 0, 0.28], knL: [0.65, 0, 0], hipR: [-0.45, 0, -0.28], knR: [0.65, 0, 0], shL: [-0.5, 0, -0.2], elL: [-0.9, 0, 0], shR: [-0.5, 0, 0.2], elR: [-0.9, 0, 0], root: [0, -0.13, 0] };
-  const figs = spots.map(([x, z], i) => {
-    const f = new Figure({ ...HOME, skin: SKIN[(i * 3) % SKIN.length], number: [3, 4, 6, 5, 7, 8, 9][i] });
-    f.root.position.set(x, 0, z);
-    f.root.lookAt(0, 0, 0);
-    f.apply(ready);
-    f.j.handL.add(fieldGlove());
-    scene.add(f.root);
-    return f;
-  });
-  const u = new Figure({ jersey: '#151618', pants: '#5a5e66', trim: '#151618', sleeve: '#151618', sock: '#151618', cap: '#151618', skin: SKIN[2] });
-  u.root.position.set(bases.first[0] + 3, 0, bases.first[1] - 3); u.root.lookAt(0, 0, 0);
-  u.apply({ hips: [0.1, 0, 0], torso: [0.3, 0, 0], hipL: [-0.3, 0, 0.2], knL: [0.5, 0, 0], hipR: [-0.3, 0, -0.2], knR: [0.5, 0, 0], shL: [-0.2, 0, -0.1], elL: [-1.2, 0, 0], shR: [-0.2, 0, 0.1], elR: [-1.2, 0, 0], root: [0, -0.1, 0] });
-  scene.add(u.root);
-  return figs;
+// Fielders: relaxed between pitches, down into a ready crouch as each one is thrown
+const F_READY = { hips: [0.1, 0, 0], torso: [0.38, 0, 0], neck: [-0.38, 0, 0], hipL: [-0.45, 0, 0.28], knL: [0.65, 0, 0], hipR: [-0.45, 0, -0.28], knR: [0.65, 0, 0], shL: [-0.5, 0, -0.2], elL: [-0.9, 0, 0], shR: [-0.5, 0, 0.2], elR: [-0.9, 0, 0], root: [0, -0.13, 0] };
+const F_REST = [
+  { torso: [0.08, 0, 0], neck: [-0.05, 0, 0], hipL: [-0.08, 0, 0.12], knL: [0.1, 0, 0], hipR: [-0.08, 0, -0.12], knR: [0.1, 0, 0], shL: [-0.1, 0, 0.12], elL: [-0.45, 0, 0], shR: [-0.05, 0, -0.1], elR: [-0.3, 0, 0], root: [0, -0.012, 0] },
+  { hips: [0.12, 0, 0], torso: [0.52, 0, 0], neck: [-0.5, 0, 0], hipL: [-0.42, 0, 0.2], knL: [0.42, 0, 0], hipR: [-0.42, 0, -0.2], knR: [0.42, 0, 0], shL: [-0.72, 0, -0.18], elL: [-0.35, 0, 0], shR: [-0.72, 0, 0.18], elR: [-0.35, 0, 0], root: [0, -0.07, 0] }, // hands on knees
+];
+export class Fielders {
+  constructor(scene, bases) {
+    const spots = [
+      [bases.first[0] - 2.5, bases.first[1] - 4], [7.5, -33], [-7.5, -33], [bases.third[0] + 2.5, bases.third[1] - 4],
+      [-30, -78], [0, -95], [30, -80],
+    ];
+    this.figs = spots.map(([x, z], i) => {
+      const number = [3, 4, 6, 5, 7, 8, 9][i], f = new Figure({ ...HOME, ...lookFor({ name: `home fielder ${i}`, number }), number, scale: [1.06, 0.97, 1.0, 1.02, 1.0, 1.0, 1.04][i] });
+      f.root.position.set(x, 0, z);
+      f.root.lookAt(0, 0, 0);
+      f.j.handL.add(fieldGlove());
+      f.apply(F_REST[i % 2]);
+      scene.add(f.root);
+      return f;
+    });
+    const u = new Figure({ jersey: '#151618', pants: '#5a5e66', trim: '#151618', sleeve: '#151618', sock: '#151618', cap: '#151618', skin: SKIN[2], longPants: true, bulk: [0.05, 0.016, 0.016] });
+    u.root.position.set(bases.first[0] + 3, 0, bases.first[1] - 3); u.root.lookAt(0, 0, 0);
+    u.apply({ hips: [0.1, 0, 0], torso: [0.3, 0, 0], hipL: [-0.3, 0, 0.2], knL: [0.5, 0, 0], hipR: [-0.3, 0, -0.2], knR: [0.5, 0, 0], shL: [-0.2, 0, -0.1], elL: [-1.2, 0, 0], shR: [-0.2, 0, 0.1], elR: [-1.2, 0, 0], root: [0, -0.1, 0] });
+    scene.add(u.root);
+    this.k = 0; this.want = 0; this.wait = 0;
+  }
+  set(on, wait = 0) { this.want = on ? 1 : 0; this.wait = wait; }
+  update(dt) {
+    if (this.wait > 0) { this.wait -= dt; return; }
+    if (this.k === this.want) return; // nobody moving: nothing to work out
+    this.k = this.want > this.k ? Math.min(1, this.k + dt / 0.45) : Math.max(0, this.k - dt / 0.8);
+    this.figs.forEach((f, i) => f.apply(Figure.blend(F_REST[i % 2], F_READY, ease(this.k))));
+  }
 }

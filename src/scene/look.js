@@ -8,40 +8,73 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 // Pixels hold x/(1+x) in gamma 2.2, so the shader can undo it and get back bright HDR values for the sun and glow.
 export const SKY_V_SPAN = 560 / 512; // rows kept in the file, relative to the 90 degrees between zenith and horizon
 
-export function skyDome({ url, yaw = 0, intensity = 1 }) {
-  const tex = new THREE.Texture();
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; // no mips: avoids a seam where the panorama wraps
+// The sky is either one of those photos or, after sunset, drawn from a few colours with stars.
+export function skyDome() {
+  const U = {
+    map: { value: null }, yaw: { value: 0 }, intensity: { value: 1 }, ready: { value: 0 }, rich: { value: 1.45 }, haze: { value: new THREE.Vector3(1.1, 0.98, 0.86) },
+    drawn: { value: 0 }, top: { value: new THREE.Color('#5f86b4') }, mid: { value: new THREE.Color('#9fb2c8') }, low: { value: new THREE.Color('#c9ccd0') }, burn: { value: new THREE.Color() }, burnDir: { value: new THREE.Vector3(0, 0, 1) }, stars: { value: 0 },
+  };
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, yaw: { value: yaw }, intensity: { value: intensity }, ready: { value: 0 }, fallback: { value: new THREE.Color('#9fb2c8') } },
+    uniforms: U,
     vertexShader: `varying vec3 vDir;
       void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `uniform sampler2D map; uniform float yaw, intensity, ready; uniform vec3 fallback; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D map; uniform float yaw, intensity, ready, rich, drawn, stars; uniform vec3 haze, top, mid, low, burn, burnDir; varying vec3 vDir;
       #define PI 3.141592653589793
+      float h31(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h31(vec3(i, 1.0)), h31(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(h31(vec3(i + vec2(0.0, 1.0), 1.0)), h31(vec3(i + 1.0, 1.0)), f.x), f.y); }
+      vec3 painted(vec3 d, float el){
+        float e = max(el, 0.0);
+        vec3 c = mix(low, mid, smoothstep(0.0, 0.26, e)); c = mix(c, top, smoothstep(0.12, 0.95, e));
+        float side = 0.5 + 0.5 * dot(normalize(vec3(d.x, 0.0, d.z)), burnDir);
+        c += burn * pow(side, 3.0) * exp(-e * 6.5) * 0.8;
+        // thin streaks of cloud, lit from below near the glow
+        vec2 q = d.xz / (d.y + 0.16); float n = vn(q * vec2(0.8, 4.2)) * 0.5 + vn(q * vec2(2.3, 11.0) + 7.0) * 0.32 + vn(q * vec2(7.0, 26.0) + 3.0) * 0.18;
+        float cl = smoothstep(0.52, 0.86, n) * smoothstep(0.02, 0.16, e) * (1.0 - smoothstep(0.6, 1.2, e));
+        c = mix(c, mix(mid * 1.3, burn * 0.7 + low * 0.35, pow(side, 3.0)), cl * 0.5);
+        // stars: one per small cell of sky, most of them faint
+        vec3 g = d * 150.0, id = floor(g); float r = h31(id); vec3 o = fract(g) - 0.5;
+        float s = step(0.9925, r) * (1.0 - smoothstep(0.05, 0.42, length(o))) * (0.25 + 1.6 * pow(fract(r * 917.0), 5.0));
+        c += vec3(0.85, 0.92, 1.0) * s * stars * smoothstep(0.10, 0.45, e) * (1.0 - cl);
+        return c; }
       void main(){
         vec3 d = normalize(vDir);
-        float az = atan(d.x, -d.z);
         float el = asin(clamp(d.y, -1.0, 1.0));
-        float u = fract(az / (2.0 * PI) + yaw);
-        float v = clamp((0.5 * PI - el) / (0.5 * PI) / ${SKY_V_SPAN.toFixed(5)}, 0.0, 0.995);
-        vec3 t = pow(texture2D(map, vec2(u, 1.0 - v)).rgb, vec3(2.2));
-        vec3 hdr = t / max(vec3(1.0) - t, vec3(0.02));
-        hdr = mix(vec3(dot(hdr, vec3(0.25, 0.6, 0.15))), hdr, 1.45); // richer blue between the clouds
-        hdr *= mix(vec3(1.0), vec3(1.10, 0.98, 0.86), exp(-max(el, 0.0) * 5.0)); // warm haze near the horizon
-        vec3 c = mix(fallback, max(hdr, 0.0) * intensity, ready);
-        gl_FragColor = vec4(c, 1.0);
+        vec3 c;
+        if (drawn > 0.5 || ready < 0.5) c = painted(d, el);
+        else {
+          float az = atan(d.x, -d.z);
+          float u = fract(az / (2.0 * PI) + yaw);
+          float v = clamp((0.5 * PI - el) / (0.5 * PI) / ${SKY_V_SPAN.toFixed(5)}, 0.0, 0.995);
+          vec3 t = pow(texture2D(map, vec2(u, 1.0 - v)).rgb, vec3(2.2));
+          vec3 hdr = t / max(vec3(1.0) - t, vec3(0.02));
+          hdr = mix(vec3(dot(hdr, vec3(0.25, 0.6, 0.15))), hdr, rich); // richer blue between the clouds
+          c = max(hdr * mix(vec3(1.0), haze, exp(-max(el, 0.0) * 5.0)), 0.0); // haze near the horizon
+        }
+        gl_FragColor = vec4(c * intensity, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: true,
   });
+  const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true; U.map.value = blank;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(4000, 48, 24), mat);
   mesh.renderOrder = -1000; mesh.frustumCulled = false;
-  const loaded = new Promise((resolve) => {
-    new THREE.ImageLoader().load(url, (img) => { tex.image = img; tex.needsUpdate = true; mat.uniforms.ready.value = 1; resolve(mesh); }, undefined, () => resolve(mesh));
-  });
-  return { mesh, loaded };
+  // Switch to a time of day (see daylight.js). Resolves once its photo is in place.
+  const set = (L, sun, glow) => {
+    U.intensity.value = L.sky; U.rich.value = L.rich || 1; if (L.haze) U.haze.value.set(...L.haze);
+    U.drawn.value = L.photo ? 0 : 1; U.ready.value = 0; U.stars.value = L.stars || 0;
+    if (!L.photo) { U.top.value.set(L.top); U.mid.value.set(L.mid); U.low.value.set(L.low); U.burn.value.set(L.burn); U.burnDir.value.set(glow.x, 0, glow.z).normalize(); return Promise.resolve(); }
+    const az = Math.atan2(sun.x, -sun.z) / (Math.PI * 2), tag = (mesh.userData.tag = {});
+    return new Promise((resolve) => {
+      new THREE.ImageLoader().load(L.photo, (img) => {
+        if (mesh.userData.tag !== tag) return resolve();
+        const tex = new THREE.Texture(img); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true; // no mips: avoids a seam where the panorama wraps
+        U.map.value.dispose(); U.map.value = tex; U.yaw.value = L.sunU - az + 0.013; U.ready.value = 1; resolve();
+      }, undefined, () => resolve());
+    });
+  };
+  return { mesh, set };
 }
 
 // One colour grade for every device: it is folded into the tone-mapping step every material already runs, so phones and

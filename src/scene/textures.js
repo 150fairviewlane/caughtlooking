@@ -146,19 +146,34 @@ export function deckTexture() {
   return tex(c, { repeat: true });
 }
 
-export function ballTexture() {
-  const [c, g] = canvas(256, 128);
-  g.fillStyle = '#f7f3ea'; g.fillRect(0, 0, 256, 128);
-  g.strokeStyle = '#c4302b'; g.lineWidth = 3;
-  for (const off of [0, 128]) {
-    g.beginPath();
-    for (let x = 0; x <= 128; x += 2) {
-      const y = 64 + Math.sin((x / 128) * Math.PI * 2) * 34 * (off ? -1 : 1);
-      x === 0 ? g.moveTo(x + off, y) : g.lineTo(x + off, y);
+// A real baseball: one long seam that wraps both ways round, V-shaped red stitches on each side of it, and a little
+// rubbing mud and scuffing on the leather. Worked out on the sphere itself so nothing is stretched at the poles.
+export function ballTextures() {
+  const W = 512, H = 256, [c, g] = canvas(W, H), [cb, gb] = canvas(W, H), r = seeded(29);
+  const N = 216, a = 0.69, b = 0.31, k = 2 * Math.sqrt(a * b), S = new Float32Array(N * 3), len = new Float32Array(N + 1);
+  for (let i = 0; i < N; i++) { const t = (i / N) * Math.PI * 2; S[i * 3] = a * Math.cos(t) + b * Math.cos(3 * t); S[i * 3 + 1] = k * Math.sin(2 * t); S[i * 3 + 2] = a * Math.sin(t) - b * Math.sin(3 * t); }
+  for (let i = 0; i < N; i++) { const j = ((i + 1) % N) * 3; len[i + 1] = len[i] + Math.hypot(S[j] - S[i * 3], S[j + 1] - S[i * 3 + 1], S[j + 2] - S[i * 3 + 2]); }
+  const img = g.createImageData(W, H), bmp = gb.createImageData(W, H), marks = [];
+  for (let i = 0; i < 26; i++) { const y = r() * 2 - 1, q = Math.sqrt(1 - y * y), t = r() * 6.283; marks.push([q * Math.cos(t), y, q * Math.sin(t), 0.03 + r() * 0.14, 0.03 + r() * 0.07]); }
+  const step = (e0, e1, x) => { const u = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return u * u * (3 - 2 * u); };
+  for (let y = 0; y < H; y++) {
+    const th = ((y + 0.5) / H) * Math.PI, st = Math.sin(th), py = Math.cos(th);
+    for (let x = 0; x < W; x++) {
+      const ph = ((x + 0.5) / W) * Math.PI * 2, px = -Math.cos(ph) * st, pz = Math.sin(ph) * st;
+      let best = -2, at = 0; for (let i = 0; i < N; i++) { const d = px * S[i * 3] + py * S[i * 3 + 1] + pz * S[i * 3 + 2]; if (d > best) { best = d; at = i; } }
+      const n = ((at + 1) % N) * 3, m = ((at + N - 1) % N) * 3, tx = S[n] - S[m], ty = S[n + 1] - S[m + 1], tz = S[n + 2] - S[m + 2], tl = Math.hypot(tx, ty, tz);
+      const ox = px - S[at * 3], oy = py - S[at * 3 + 1], oz = pz - S[at * 3 + 2], along = len[at] + (ox * tx + oy * ty + oz * tz) / tl, off = Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - ((ox * tx + oy * ty + oz * tz) / tl) ** 2));
+      const u = (along / len[N]) * 108 - off * 5.5, f = Math.abs(u - Math.round(u)); // 108 pairs of stitches, slanted into Vs
+      const stitch = (1 - step(0.15, 0.27, f)) * step(0.018, 0.034, off) * (1 - step(0.118, 0.142, off)), seam = 1 - step(0.008, 0.024, off);
+      let mud = 0; for (const [mx, my, mz, rad, amt] of marks) { const d = Math.hypot(px - mx, py - my, pz - mz); if (d < rad) mud += amt * (1 - d / rad); }
+      const v = (1 - mud) * (1 - 0.32 * seam) * (0.985 + r() * 0.015), i = (y * W + x) * 4;
+      img.data[i] = (248 * v) * (1 - stitch) + 196 * stitch; img.data[i + 1] = (244 * v) * (1 - stitch) + 34 * stitch; img.data[i + 2] = (233 * v * (1 - mud * 0.4)) * (1 - stitch) + 38 * stitch; img.data[i + 3] = 255;
+      const h = 110 + 90 * stitch - 70 * seam + 24 * (1 - step(0.02, 0.2, off)) + r() * 8; bmp.data[i] = bmp.data[i + 1] = bmp.data[i + 2] = h; bmp.data[i + 3] = 255;
     }
-    g.stroke();
   }
-  return tex(c);
+  g.putImageData(img, 0, 0); gb.putImageData(bmp, 0, 0);
+  const map = tex(c), bumpMap = tex(cb, { srgb: false }); map.wrapS = bumpMap.wrapS = THREE.RepeatWrapping;
+  return { map, bumpMap };
 }
 
 export function glowTexture() {
